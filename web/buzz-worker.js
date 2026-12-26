@@ -1,5 +1,5 @@
 // Looks for frames in the band levels and rebuilds the message.
-import { Assembler, Listener } from './buzz.js';
+import { Assembler, Listener, RATES, frameTime } from './buzz.js';
 
 self.onmessage = ({ data: port }) => {
   const whole = new Assembler();
@@ -10,7 +10,9 @@ self.onmessage = ({ data: port }) => {
     for (const v of levels) {
       for (const f of listener.push(v)) {
         const bytes = whole.add(f);
-        postMessage({ have: whole.frames.size, chunks: whole.chunks, rate: f.rate, bytes });
+        const time = frameTime(RATES.find((r) => r.name === f.rate)) / 1000;
+        const have = Math.min(whole.frames.size, whole.chunks);
+        postMessage({ have, chunks: whole.chunks, left: (whole.chunks - have) * time, bytes });
       }
     }
     if (++n % 4 === 0) postMessage({ level: listener.level });

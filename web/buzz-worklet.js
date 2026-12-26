@@ -1,7 +1,7 @@
 // Runs beside the microphone and turns sound into band levels.
 import { Bands } from './buzz.js';
 
-registerProcessor('bands', class extends AudioWorkletProcessor {
+registerProcessor('listen', class extends AudioWorkletProcessor {
   constructor() {
     super();
     this.bands = new Bands(sampleRate);

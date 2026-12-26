@@ -137,6 +137,13 @@ small { display: block; font-size: var(--small); line-height: 18px; color: var(-
 .modes a[aria-current] { color: var(--ink); font-weight: 500; background: var(--hover); }
 .modes + .choices { margin-top: 16px; }
 
+.more { margin-top: 24px; }
+.more summary { display: inline-flex; align-items: center; gap: 8px; height: var(--ctl); padding-right: 8px; border-radius: 4px; color: var(--soft); font-weight: 500; cursor: pointer; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary:hover, .more[open] summary { color: var(--ink); }
+.more[open] summary svg { transform: rotate(90deg); }
+.more .facts { margin-top: 12px; }
+
 /* Controls */
 .btn {
   height: var(--ctl);
@@ -174,9 +181,9 @@ small { display: block; font-size: var(--small); line-height: 18px; color: var(-
 @media (pointer: fine) { .text { font-size: 13px; } }
 
 .area { display: block; width: 100%; height: auto; margin-top: 8px; padding: 8px 12px; resize: vertical; }
-#feel-done .area { margin-top: 32px; }
-#feel-done .facts, .live .facts { margin-top: 32px; }
-#buzz-file { margin: 8px 0 0 -12px; }
+#in-done .area { margin-top: 32px; }
+#in-done .facts, .live .facts { margin-top: 32px; }
+#out-file { margin: 8px 0 0 -12px; }
 .live { margin-top: 32px; }
 .live .track { margin-top: 16px; }
 .live .facts div { align-items: center; }
@@ -223,8 +230,8 @@ body.over .drop, body.over #chosen table { background: var(--hover); }
 .check { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; font-weight: 500; cursor: pointer; }
 .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--btn); }
 .phrase { display: flex; gap: 8px; margin-top: 12px; }
-#unlock .phrase { margin-top: 32px; }
-#unlock .fault, #done-fault { margin-top: 12px; }
+#unlock .phrase, #in-unlock .phrase { margin-top: 32px; }
+#unlock .fault, #in-unlock .fault, #done-fault { margin-top: 12px; }
 #redo { margin-top: 24px; }
 
 .other { display: flex; align-items: center; gap: 16px; margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); }

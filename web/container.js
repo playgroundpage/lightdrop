@@ -11,7 +11,7 @@ const dec = new TextDecoder();
 const sha256 = async (b) => new Uint8Array(await crypto.subtle.digest('SHA-256', b));
 const readAll = (stream) => new Response(stream).arrayBuffer();
 
-async function deriveKey(phrase, salt, use) {
+export async function deriveKey(phrase, salt, use) {
   const raw = enc.encode(phrase.normalize('NFKC').trim());
   const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(

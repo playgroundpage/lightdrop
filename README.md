@@ -19,6 +19,22 @@ carries new information, so nothing has to be shown again in order.
 If reading is patchy, move closer, turn the screen brightness up, or lower the
 speed on the sender. The speed can change while a transfer runs.
 
+### By sound
+
+Choose **Sound** to send text or a small file from a speaker to a microphone, at
+17.5 to 20 kHz. Most adults hear nothing; children, some young adults and pets may.
+Turn the sender's media volume to full and use its own speaker.
+
+| Setting | Bytes a second | Most | Use |
+|---|---|---|---|
+| Far | 3 | 24 KB | Longest reach. Read reliably in simulation with the sound at a fifth of the hiss, in heavy echo |
+| Room | 14 | 48 KB | A few steps apart in a quiet room |
+| Near | 190 | 128 KB | Side by side. Weak against echo |
+
+These figures come from simulated rooms. Reach on real devices depends on their
+speaker and microphone, and has not been measured. Sound spreads, so any
+microphone in range can record it: lock anything private with a passphrase.
+
 ### By vibration
 
 For a passphrase, a link or a short note (up to 1,000 bytes), choose
@@ -58,7 +74,9 @@ use a cable or a network. One transfer holds up to 350 MB.
   random salt. File names and types are encrypted too; the total size is not. A
   recording can be attacked offline, so use the generated passphrase (60 random
   bits) or a long one, and share it by another route.
-- **Checking.** SHA-256 over the whole transfer is verified before anything can be
+- **Sound.** The same encryption, with 33 bytes added, locks a note sent by
+  sound. An unlocked one can be read by any microphone in range.
+- **Checking.** For the camera, SHA-256 over the whole transfer is verified before anything can be
   saved. It catches errors. Only a locked transfer also proves who sent it, to
   someone who knows the passphrase.
 - **Received names** are stripped of paths, control and text-direction characters.
@@ -79,6 +97,14 @@ use a cable or a network. One transfer holds up to 350 MB.
 5. **Equalise.** A linear filter, trained on known cells and then on data already
    decoded, undoes blur, colour mixing and white balance. It retrains on every
    frame, so it adapts to each camera and screen.
+
+The sound mode (`web/tone.js`) opens each frame with a sweep, found by matched
+filter. Far and Room then send one or two tones at a time from a grid, and only
+which is loudest matters, so echo and movement do little harm. The receiver counts
+the last tone's energy as expected echo and searches for the pitch shift of a
+moving hand. Near sends 25 tones at once, two bits in each change of phase. All
+use a 256-state convolutional code, and frames past the last chunk are random
+combinations over GF(256), so any lost frame is replaced by any later one.
 
 The vibration mode (`web/buzz.js`) is separate and plain JavaScript. A motor
 starts more sharply than it stops, so each gap between two starts carries two bits
@@ -101,8 +127,10 @@ rustup target add wasm32-unknown-unknown
 cargo test --release              # codec and simulated-camera tests
 node tests/large.mjs 100          # 100 MB with 20% loss
 node tests/buzz.mjs               # vibration over simulated motors
+node tests/tone.mjs               # sound in simulated rooms
 npm i --no-save playwright && node tests/e2e.mjs --camera poor --speed 1
-node tests/buzz-e2e.mjs           # vibration through the real pages
+node tests/note-e2e.mjs --link sound      # sound through the real pages
+node tests/note-e2e.mjs --link vibration
 python3 -m http.server -d web     # cameras need https or localhost
 ```
 

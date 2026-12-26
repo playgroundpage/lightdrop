@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0A0D13" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#FAFAF9" media="(prefers-color-scheme: light)">
 <title>Lightdrop: send files by light</title>
-<meta name="description" content="Send files from a screen to a camera, or a short note by vibration. No server, no upload, no pairing.">
+<meta name="description" content="Send files from a screen to a camera, or notes by silent sound or vibration. No server, no upload, no pairing.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -38,6 +38,7 @@
 
   <nav class="seg modes" aria-label="Way to transfer">
     <a href="#" id="mode-camera">Camera</a>
+    <a href="#sound" id="mode-sound">Sound</a>
     <a href="#vibration" id="mode-vibration">Vibration</a>
   </nav>
 
@@ -52,22 +53,34 @@
     </a>
   </nav>
 
-  <dl class="facts" id="facts-camera">
-    <div><dt>Path</dt><dd>Screen to camera. No server, account or upload.</dd></div>
-    <div><dt>Check</dt><dd>SHA-256 of the whole transfer, before anything can be saved.</dd></div>
-    <div><dt>Lock</dt><dd>Optional passphrase, AES-256. Anyone who can film the screen can read an unlocked transfer.</dd></div>
-    <div><dt>Speed</dt><dd>About 200 KB a second at the usual setting: 1 MB in 5 seconds, 10 MB in 50. Best below 50 MB.</dd></div>
-    <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
-  </dl>
-  <dl class="facts" id="facts-vibration" hidden>
-    <div><dt>Path</dt><dd>Motor to microphone, with the two devices touching. No server, account or upload.</dd></div>
-    <div><dt>Good for</dt><dd>A passphrase, a link or a short note, up to 1,000 bytes. For files, use the camera.</dd></div>
-    <div><dt>Speed</dt><dd>About 1 byte a second. A passphrase takes about 20 seconds.</dd></div>
-    <div><dt>Sender</dt><dd>An Android phone in Chrome. iPhones do not let web pages vibrate.</dd></div>
-    <div><dt>Receiver</dt><dd>Any phone or laptop with a microphone.</dd></div>
-    <div><dt>Privacy</dt><dd>Not encrypted. Someone close enough to record the buzz could read it.</dd></div>
-    <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
-  </dl>
+  <details class="more" id="more-facts">
+    <summary><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>Details</summary>
+    <dl class="facts" id="facts-camera">
+      <div><dt>Path</dt><dd>Screen to camera. No server, account or upload.</dd></div>
+      <div><dt>Check</dt><dd>SHA-256 of the whole transfer, before anything can be saved.</dd></div>
+      <div><dt>Lock</dt><dd>Optional passphrase, AES-256. Anyone who can film the screen can read an unlocked transfer.</dd></div>
+      <div><dt>Speed</dt><dd>About 200 KB a second at the usual setting: 1 MB in 5 seconds, 10 MB in 50. Best below 50 MB.</dd></div>
+      <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
+    </dl>
+    <dl class="facts" id="facts-sound" hidden>
+      <div><dt>Path</dt><dd>Speaker to microphone, through the air. No server, account or upload.</dd></div>
+      <div><dt>Pitch</dt><dd>17.5 to 20 kHz. Most adults hear nothing. Children, some young adults and pets may.</dd></div>
+      <div><dt>Good for</dt><dd>Text, links, keys and small files. For anything larger, use the camera.</dd></div>
+      <div><dt>Speed</dt><dd>Far, 3 bytes a second. Room, 14. Near, 190.</dd></div>
+      <div><dt>Devices</dt><dd>Any phone or laptop with a speaker to send, and a microphone to receive.</dd></div>
+      <div><dt>Lock</dt><dd>Optional passphrase, AES-256. Sound spreads, so any microphone in range can record an unlocked note.</dd></div>
+      <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
+    </dl>
+    <dl class="facts" id="facts-vibration" hidden>
+      <div><dt>Path</dt><dd>Motor to microphone, with the two devices touching. No server, account or upload.</dd></div>
+      <div><dt>Good for</dt><dd>A passphrase, a link or a short note, up to 1,000 bytes. For files, use the camera.</dd></div>
+      <div><dt>Speed</dt><dd>About 1 byte a second. A passphrase takes about 20 seconds.</dd></div>
+      <div><dt>Sender</dt><dd>An Android phone in Chrome. iPhones do not let web pages vibrate.</dd></div>
+      <div><dt>Receiver</dt><dd>Any phone or laptop with a microphone.</dd></div>
+      <div><dt>Privacy</dt><dd>Not encrypted. Someone close enough to record the buzz could read it.</dd></div>
+      <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
+    </dl>
+  </details>
 </section>
 
 <!-- Send: set-up -->
@@ -118,68 +131,86 @@
   </aside>
 </section>
 
-<!-- Vibration: send -->
-<section class="page" id="buzz" hidden>
-  <h1>Send by vibration</h1>
-  <p class="lead" id="buzz-unable" hidden></p>
-  <div id="buzz-form">
+<!-- Vibration and sound: send -->
+<section class="page" id="out" hidden>
+  <h1 id="out-title"></h1>
+  <p class="lead" id="out-unable" hidden></p>
+  <div id="out-form">
     <div class="field">
-      <label for="buzz-text"><b>Text</b></label>
-      <textarea class="text area" id="buzz-text" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="A passphrase, a link or a short note"></textarea>
-      <p class="soft" id="buzz-size" aria-live="polite"></p>
+      <label for="out-text"><b>Text</b></label>
+      <textarea class="text area" id="out-text" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="A passphrase, a link or a short note"></textarea>
+      <p class="soft" id="out-size" aria-live="polite"></p>
     </div>
-    <input type="file" id="buzz-pick" hidden>
-    <button class="btn plain" id="buzz-file">Send a tiny file instead</button>
+    <input type="file" id="out-pick" hidden>
+    <button class="btn plain" id="out-file">Send a small file instead</button>
     <fieldset class="field">
       <legend>Speed</legend>
-      <div class="seg" id="buzz-rates"></div>
-      <p class="soft" id="buzz-note" aria-live="polite"></p>
+      <div class="seg" id="out-rates"></div>
+      <p class="soft" id="out-note" aria-live="polite"></p>
     </fieldset>
-    <p class="fault" id="buzz-fault" role="alert" hidden></p>
+    <div class="field" id="out-lockable">
+      <label class="check"><input type="checkbox" id="out-lock"><span>Lock with a passphrase</span></label>
+      <div id="out-lock-body" hidden>
+        <div class="phrase">
+          <input type="text" id="out-phrase" class="text" aria-label="Passphrase" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" minlength="8">
+          <button class="btn" id="out-copy">Copy</button>
+        </div>
+        <p class="soft">Tell the receiver yourself. It is not part of the sound.</p>
+      </div>
+    </div>
+    <p class="fault" id="out-fault" role="alert" hidden></p>
     <div class="actions">
-      <button class="btn main" id="buzz-start" disabled>Start vibrating</button>
-      <span class="soft">Silent mode blocks vibration. Turn it off first.</span>
+      <button class="btn main" id="out-start" disabled></button>
+      <span class="soft" id="out-tip"></span>
     </div>
   </div>
-  <div class="live" id="buzz-live" hidden>
-    <p class="state" id="buzz-state" aria-live="polite"></p>
-    <p class="soft" id="buzz-hint"></p>
-    <div class="track"><i id="buzz-bar"></i></div>
-    <div class="actions"><button class="btn main" id="buzz-stop">Stop</button></div>
+  <div class="live" id="out-live" hidden>
+    <p class="state" id="out-state" aria-live="polite"></p>
+    <p class="soft" id="out-hint"></p>
+    <div class="track"><i id="out-bar"></i></div>
+    <div class="actions"><button class="btn main" id="out-stop">Stop</button></div>
   </div>
 </section>
 
-<!-- Vibration: receive -->
-<section class="page" id="feel" hidden>
-  <h1>Receive by vibration</h1>
-  <div id="feel-ready">
-    <p class="lead">Press the sending phone flat against this device. On a laptop, rest it beside the keyboard.</p>
+<!-- Vibration and sound: receive -->
+<section class="page" id="in" hidden>
+  <h1 id="in-title"></h1>
+  <div id="in-ready">
+    <p class="lead" id="in-lead"></p>
     <div class="actions">
-      <button class="btn main" id="feel-start">Start listening</button>
+      <button class="btn main" id="in-start">Start listening</button>
       <span class="soft">Uses the microphone. The sound stays on this device.</span>
     </div>
-    <p class="fault" id="feel-fault" role="alert" hidden></p>
+    <p class="fault" id="in-fault" role="alert" hidden></p>
   </div>
-  <div class="live" id="feel-live" hidden>
-    <p class="state" id="feel-state" aria-live="polite"></p>
-    <p class="soft" id="feel-hint"></p>
-    <div class="track"><i id="feel-bar"></i></div>
+  <div class="live" id="in-live" hidden>
+    <p class="state" id="in-state" aria-live="polite"></p>
+    <p class="soft" id="in-hint"></p>
+    <div class="track"><i id="in-bar"></i></div>
     <dl class="facts">
-      <div><dt>Buzz</dt><dd><div class="meter" id="feel-level" role="meter" aria-label="Strength of the vibration" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></dd></div>
-      <div><dt>Parts</dt><dd id="feel-parts">–</dd></div>
+      <div><dt>Signal</dt><dd><div class="meter" id="in-level" role="meter" aria-label="Signal strength" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></dd></div>
+      <div><dt>Parts</dt><dd id="in-parts">–</dd></div>
     </dl>
-    <div class="actions"><button class="btn" id="feel-stop">Stop</button></div>
+    <div class="actions"><button class="btn" id="in-stop">Stop</button></div>
   </div>
-  <div id="feel-done" hidden>
-    <textarea class="text area" id="feel-text" rows="4" readonly aria-label="Received text"></textarea>
-    <p class="lead" id="feel-file"></p>
+  <form id="in-unlock" hidden>
+    <p class="lead">This note is locked. Enter the passphrase the sender chose.</p>
+    <div class="phrase">
+      <input type="text" id="in-key" class="text" aria-label="Passphrase" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+      <button class="btn main" id="in-open">Unlock</button>
+    </div>
+    <p class="fault" id="in-key-fault" role="alert" hidden></p>
+  </form>
+  <div id="in-done" hidden>
+    <textarea class="text area" id="in-text" rows="4" readonly aria-label="Received text"></textarea>
+    <p class="lead" id="in-file"></p>
     <div class="actions">
-      <button class="btn main" id="feel-take"></button>
-      <button class="btn plain" id="feel-again">Receive more</button>
+      <button class="btn main" id="in-take"></button>
+      <button class="btn plain" id="in-again">Receive more</button>
     </div>
     <dl class="facts">
-      <div><dt>Check</dt><dd>Matches the sender’s checksum.</dd></div>
-      <div><dt>Took</dt><dd id="feel-took"></dd></div>
+      <div><dt>Check</dt><dd id="in-proof"></dd></div>
+      <div><dt>Took</dt><dd id="in-took"></dd></div>
       <div><dt>Kept</dt><dd>In this page only. Closing it discards this.</dd></div>
     </dl>
   </div>

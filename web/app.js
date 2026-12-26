@@ -1,17 +1,20 @@
 import { initSend, leaveSend } from './send.js';
 import { initReceive, enterReceive, leaveReceive } from './receive.js';
-import { initBuzzSend, leaveBuzzSend } from './buzz-send.js';
-import { initBuzzReceive, leaveBuzzReceive } from './buzz-receive.js';
+import { enterNoteSend, initNoteSend, leaveNoteSend } from './note-send.js';
+import { enterNoteReceive, initNoteReceive, leaveNoteReceive } from './note-receive.js';
 import { $ } from './ui.js';
 
-const pages = ['home', 'send', 'done', 'buzz', 'feel'];
+const pages = ['home', 'send', 'done', 'out', 'in'];
 const routes = {
   '': { page: 'home' },
+  sound: { page: 'home' },
   vibration: { page: 'home' },
   send: { page: 'send', crumb: 'Send' },
   receive: { crumb: 'Receive' },
-  'vibration-send': { page: 'buzz', crumb: 'Send by vibration' },
-  'vibration-receive': { page: 'feel', crumb: 'Receive by vibration' },
+  'sound-send': { page: 'out', link: 'sound', crumb: 'Send by sound' },
+  'sound-receive': { page: 'in', link: 'sound', crumb: 'Receive by sound' },
+  'vibration-send': { page: 'out', link: 'vibration', crumb: 'Send by vibration' },
+  'vibration-receive': { page: 'in', link: 'vibration', crumb: 'Receive by vibration' },
 };
 const modes = {
   camera: {
@@ -19,6 +22,12 @@ const modes = {
     lead: 'One screen shows a moving pattern. The other device’s camera reads it and rebuilds the files.',
     send: ['#send', 'Choose files and show the pattern on this screen'],
     receive: ['#receive', 'Point this device’s camera at the pattern'],
+  },
+  sound: {
+    title: 'Send by silent sound',
+    lead: 'One device plays a sound too high for most people to hear. Another picks it up with its microphone. They do not need to touch or see each other.',
+    send: ['#sound-send', 'Type text or choose a small file, and play it from this device'],
+    receive: ['#sound-receive', 'Listen for a device that is sending'],
   },
   vibration: {
     title: 'Send a note by touch',
@@ -31,16 +40,18 @@ const modes = {
 function route() {
   const at = location.hash.slice(1);
   const name = Object.hasOwn(routes, at) ? at : '';
-  const { page, crumb } = routes[name];
+  const { page, crumb, link } = routes[name];
   leaveSend();
   leaveReceive();
-  leaveBuzzSend();
-  leaveBuzzReceive();
+  leaveNoteSend();
+  leaveNoteReceive();
   for (const id of pages) $(id).hidden = id !== page;
   $('crumb').textContent = crumb ?? '';
   document.title = crumb ? `${crumb} – Lightdrop` : 'Lightdrop: send files by light';
   if (page === 'home') home(name || 'camera');
   if (name === 'receive') enterReceive();
+  if (page === 'out') enterNoteSend(link);
+  if (page === 'in') enterNoteReceive(link);
 }
 
 function home(mode) {
@@ -75,8 +86,8 @@ if (missing) {
 } else {
   initSend();
   initReceive();
-  initBuzzSend();
-  initBuzzReceive();
+  initNoteSend();
+  initNoteReceive();
   addEventListener('hashchange', route);
   route();
 }
