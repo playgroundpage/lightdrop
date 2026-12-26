@@ -1,12 +1,13 @@
-// Looks for frames in both bands and rebuilds the message.
+// Looks for frames in every band and rebuilds the message.
 import { Assembler, Listener, RATES } from './tone.js';
+import * as melody from './melody.js';
 
 self.onmessage = ({ data: port }) => {
   const whole = new Assembler();
   const listeners = {};
   let n = 0;
   port.onmessage = ({ data: { band, rate, pairs } }) => {
-    listeners[band] ??= new Listener(rate, band);
+    listeners[band] ??= band === 'music' ? new melody.Listener(rate) : new Listener(rate, band);
     for (const f of listeners[band].push(pairs)) {
       const bytes = whole.add(f);
       const { time } = RATES.find((r) => r.id === f.rate);

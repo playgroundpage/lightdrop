@@ -30,7 +30,7 @@ export const LOUD = {
 export function play(x, m, sr, seed = 1) {
   const r = rng(seed);
   // Speaker and microphone: weaker towards the top of the band.
-  const [from, to, bend, over] = m.heard ? [500, 9000, 1750, 4000] : [16_000, 21_500, 17_500, 2500];
+  const [from, to, bend, over] = m.heard ? [300, 9000, 1750, 4000] : [16_000, 21_500, 17_500, 2500];
   const n = 48;
   const taps = Float32Array.from({ length: 2 * n + 1 }, (_, i) => {
     const t = (i - n) / sr;

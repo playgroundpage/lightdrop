@@ -1,4 +1,4 @@
-// Runs beside the microphone and keeps only the two bands messages use.
+// Runs beside the microphone and keeps only the bands messages use.
 import { BANDS, Tuner } from './tone.js';
 
 registerProcessor('listen', class extends AudioWorkletProcessor {

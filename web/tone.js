@@ -16,6 +16,7 @@ import { crc16 } from './buzz.js';
 /** `least`: samples a second a device needs to carry the band. `low`, `high`: the
     edges of what is sent. `pass`: how far from the centre the receiver listens. */
 export const BANDS = {
+  music: { center: 1750, low: 100, high: 9000, pass: 2400, speed: 6000, least: 16_000 },
   heard: { center: 3750, low: 1650, high: 5850, pass: 3500, speed: 8000, least: 16_000 },
   silent: { center: 18_750, low: 17_150, high: 20_300, pass: 2000, speed: 6000, least: 44_100 },
 };
@@ -26,9 +27,11 @@ export const MAX_CHUNKS = 1000;
 
 /** `use`: seconds measured per symbol. `guard`: seconds left for echo first. */
 export const RATES = [
-  { band: 'heard', name: 'Far', chunk: 24, sweep: 0.25, use: 1 / 12, guard: 0.004, groups: 1, tones: 256, low: 1750, up: true },
-  { band: 'heard', name: 'Room', chunk: 48, sweep: 0.12, use: 1 / 31.25, guard: 0.004, groups: 4, tones: 32, low: 1770, up: false },
-  { band: 'heard', name: 'Near', chunk: 256, sweep: 0.043, use: 1 / 93.75, guard: 0.0027, carriers: 42, low: 1800, up: true },
+  // A tune made of the message itself. See melody.js.
+  { band: 'music', name: 'Far', chunk: 20, each: 0.15, lead: 8, groups: 2, tones: 8 },
+  // Rain under a tune: many quiet tones at once, above the notes.
+  { band: 'heard', name: 'Room', chunk: 64, sweep: 0.12, use: 1 / 23.4375, guard: 0.01, carriers: 164, low: 1800, up: false, copies: 8, soft: 0.3 },
+  { band: 'heard', name: 'Near', chunk: 256, sweep: 0.06, use: 1 / 46.875, guard: 0.0053, carriers: 84, low: 1800, up: true, soft: 0.3 },
   { band: 'silent', name: 'Far', chunk: 24, sweep: 0.25, use: 1 / 12, guard: 0.004, groups: 1, tones: 128, low: 17_700, up: true },
   { band: 'silent', name: 'Room', chunk: 48, sweep: 0.12, use: 1 / 31.25, guard: 0.004, groups: 2, tones: 32, low: 17_640, up: false },
   { band: 'silent', name: 'Near', chunk: 128, sweep: 0.043, use: 1 / 93.75, guard: 0.0027, carriers: 25, low: 17_640, up: true },
@@ -39,9 +42,16 @@ for (const r of RATES) {
   r.bits = r.carriers ? 2 * r.carriers : r.groups * Math.log2(r.tones); // per symbol
   r.coded = 2 * ((HEAD + r.chunk + CRC) * 8 + TAIL);
   r.id = `${r.band} ${r.name}`;
-  r.symbols = Math.ceil(r.coded / r.bits) + (r.carriers ? 1 : 0);
+  if (r.thin) r.kept = thin(r.coded);
+  r.symbols = Math.ceil((r.kept?.length ?? r.coded) * (r.copies ?? 1) / r.bits) + (r.carriers ? 1 : 0);
+  if (r.each) {
+    // Whole bars of eight notes, so the next frame starts on the beat.
+    r.steps = Math.ceil((r.lead + r.symbols) / 8) * 8;
+    r.time = r.steps * r.each;
+    continue;
+  }
   r.gap = 0.006;
-  r.pause = 0.02;
+  r.pause = r.soft ? 0.004 : 0.02;
   r.body = r.symbols * (r.use + r.guard);
   r.time = r.sweep + r.gap + r.body + r.pause;
   r.high = r.low + (r.count - 1) * r.space;
@@ -235,6 +245,11 @@ export function thin(coded) {
 /** Bits to send for `bytes`, in sending order. */
 export function toBits(bytes, r) {
   const all = encode(bytes, r.coded);
+  if (r.copies) {
+    const n = r.coded;
+    const to = order(n * r.copies);
+    return to.reduce((out, at, i) => { out[at] = all[i % n]; return out; }, new Uint8Array(to.length));
+  }
   if (!r.kept) return all;
   const from = order(r.coded);
   const to = order(r.kept.length);
@@ -245,6 +260,11 @@ export function toBits(bytes, r) {
 
 /** Bytes from soft bits in sending order, positive where a bit looks like 0. */
 export function fromBits(soft, r) {
+  if (r.copies) {
+    const sum = new Float32Array(r.coded);
+    order(r.coded * r.copies).forEach((at, i) => { sum[i % r.coded] += soft[at]; });
+    return decode(sum, r.coded);
+  }
   if (!r.kept) return decode(soft, r.coded);
   const all = new Float32Array(r.coded); // left out means no opinion
   const from = order(r.coded);
@@ -255,7 +275,7 @@ export function fromBits(soft, r) {
 
 // ---- Speaking ------------------------------------------------------------------
 
-function pack(session, chunks, seq, data) {
+export function pack(session, chunks, seq, data) {
   const f = new Uint8Array(HEAD + data.length + CRC);
   const v = new DataView(f.buffer);
   v.setUint16(0, session);
@@ -265,6 +285,16 @@ function pack(session, chunks, seq, data) {
   const c = crc24(f.subarray(0, -CRC));
   f.set([c >> 16, c >> 8 & 255, c & 255], f.length - CRC);
   return f;
+}
+
+/** Undoes `pack`. Null if anything was misread. */
+export function unpack(bytes, r) {
+  const v = new DataView(bytes.buffer);
+  const end = bytes.length - CRC;
+  if ((v.getUint16(end) << 8 | bytes[end + 2]) !== crc24(bytes.subarray(0, end))) return null;
+  const chunks = v.getUint16(2);
+  if (!chunks || chunks > MAX_CHUNKS) return null;
+  return { rate: r.id, session: v.getUint16(0), chunks, seq: v.getUint16(4), data: bytes.slice(HEAD, end) };
 }
 
 const phases = (n) => Array.from({ length: n }, (_, i) => Math.PI * i * i / n);
@@ -302,9 +332,9 @@ export function frame(message, seq, rate, sr) {
   const n = Math.round(rate.sweep * sr);
   for (let i = 0; i < n; i++) {
     const t = i / sr;
-    const edge = Math.min(1, Math.min(t, rate.sweep - t) / 0.004);
+    const edge = Math.min(1, Math.min(t, rate.sweep - t) / (rate.soft ? 0.02 : 0.004));
     const f = rate.up ? rate.low * t + span * t * t / (2 * rate.sweep) : rate.high * t - span * t * t / (2 * rate.sweep);
-    x[lead + i] = Math.sin(2 * Math.PI * f) * Math.sin(edge * Math.PI / 2) ** 2;
+    x[lead + i] = (rate.soft ? 0.6 : 1) * Math.sin(2 * Math.PI * f) * Math.sin(edge * Math.PI / 2) ** 2;
   }
   const start = (rate.sweep + rate.gap) * sr + lead;
   const each = (rate.use + rate.guard) * sr;
@@ -353,22 +383,7 @@ export function frame(message, seq, rate, sr) {
     out[i] = v;
     peak = Math.max(peak, Math.abs(v));
   }
-  return out.map((v) => v * 0.95 / peak);
-}
-
-/** Three rising bell notes, so people come to know a message is on its way. */
-export function chime(sr) {
-  const notes = [1319, 1976, 2637]; // E, B, E
-  const out = new Float32Array(Math.round(0.75 * sr));
-  notes.forEach((hz, n) => {
-    const from = Math.round(n * 0.13 * sr);
-    for (let i = from; i < out.length; i++) {
-      const t = (i - from) / sr;
-      const end = Math.min(1, (out.length - i) / sr / 0.05);
-      out[i] += 0.3 * Math.min(1, t / 0.004) * Math.exp(-t * 9) * end * (Math.sin(2 * Math.PI * hz * t) + 0.25 * Math.sin(4 * Math.PI * hz * t) * Math.exp(-t * 12));
-    }
-  });
-  return out;
+  return out.map((v) => v * (rate.soft ?? 0.95) / peak);
 }
 
 // ---- Listening -----------------------------------------------------------------
@@ -450,7 +465,7 @@ const SHIFTS = [0, -0.2, 0.2, -0.4, 0.4]; // of a tone's width, from movement
 const STEPS = [0, 1, -1, 2, -2]; // and whole tones
 
 /** log of the Bessel function I0, near enough. */
-const bessel = (z) => (z < 2 ? z * z / (4 + z * z / 4) : z - 0.5 * Math.log(6.28 * z) + 0.125 / z);
+export const bessel = (z) => (z < 2 ? z * z / (4 + z * z / 4) : z - 0.5 * Math.log(6.28 * z) + 0.125 / z);
 
 /** Finds and reads frames in the output of a Tuner. */
 export class Listener {
@@ -595,13 +610,7 @@ export class Listener {
   }
 
   check(r, soft) {
-    const bytes = fromBits(soft, r);
-    const v = new DataView(bytes.buffer);
-    const end = bytes.length - CRC;
-    if ((v.getUint16(end) << 8 | bytes[end + 2]) !== crc24(bytes.subarray(0, end))) return null;
-    const chunks = v.getUint16(2);
-    if (!chunks || chunks > MAX_CHUNKS) return null;
-    return { rate: r.id, session: v.getUint16(0), chunks, seq: v.getUint16(4), data: bytes.slice(HEAD, end) };
+    return unpack(fromBits(soft, r), r);
   }
 
   /** Energy of every tone in every symbol, over that tone's own noise. */
@@ -664,8 +673,7 @@ export class Listener {
     const known = 2 * Math.PI * this.center * (r.use + r.guard);
     const kc = Math.cos(known);
     const ks = Math.sin(known);
-    let a = 0;
-    let b = 0;
+    const four = new Float64Array(2 * n);
     for (let i = 0; i < d.length; i += 2) {
       const [x, y, u, v] = [m[i + 2 * n], m[i + 2 * n + 1], m[i], m[i + 1]];
       const p1 = x * u + y * v;
@@ -674,15 +682,29 @@ export class Listener {
       const im = d[i + 1] = q1 * kc + p1 * ks;
       const p = 4 * Math.atan2(im, re);
       const w = Math.hypot(re, im);
-      a -= w * Math.cos(p);
-      b -= w * Math.sin(p);
+      const c = (i / 2) % n;
+      four[2 * c] -= w * Math.cos(p);
+      four[2 * c + 1] -= w * Math.sin(p);
     }
-    // Movement turns every tone by the same amount.
-    const turn = Math.atan2(b, a) / 4;
-    const cos = Math.cos(turn);
-    const sin = Math.sin(turn);
+    // Movement turns each tone in step with its pitch. Find the speed that fits.
+    const each = 2 * Math.PI * (r.use + r.guard);
+    const most = r.band === 'silent' ? 0.12 / (r.low * (r.use + r.guard)) : 0.003;
+    let best = { sum: 0, speed: 0 };
+    for (let k = -60; k <= 60; k++) {
+      const speed = most * k / 60;
+      let a = 0;
+      for (let c = 0; c < n; c++) {
+        const p = 4 * each * (r.low + c * r.space) * speed;
+        a += four[2 * c] * Math.cos(p) + four[2 * c + 1] * Math.sin(p);
+      }
+      a *= 1 - 0.1 * Math.abs(k) / 60;
+      if (a > best.sum) best = { sum: a, speed };
+    }
     const soft = new Float32Array(d.length);
     for (let c = 0; c < n; c++) {
+      const turn = each * (r.low + c * r.space) * best.speed;
+      const cos = Math.cos(turn);
+      const sin = Math.sin(turn);
       let mean = 0;
       let power = 0;
       for (let s = 0; s < r.symbols - 1; s++) {

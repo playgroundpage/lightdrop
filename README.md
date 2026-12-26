@@ -42,16 +42,17 @@ lights.
 Choose **Sound** to send text or a small file from a speaker to a microphone. The
 receiver listens for both kinds at once.
 
-- **Audible** (1.7 to 5.8 kHz) opens with a short chime, so people nearby know a
-  message is on its way. Speakers and microphones work best here.
+- **Music** is a gentle tune, so people nearby know a message is on its way. In
+  Far, the message itself picks the notes. In Room and Near, it is carried by soft
+  rain behind the music.
 - **Silent** (17.5 to 20 kHz) is too high for most adults. Children, some young
   adults and pets may hear it. Turn the media volume to full.
 
-| Setting | Audible | Silent | Use |
+| Setting | Music | Silent | Use |
 |---|---|---|---|
-| Far | 4 bytes/s, 24 KB at most | 3 bytes/s, 24 KB | Longest reach. In simulation it read with the sound at a fifth of the noise, in heavy echo |
-| Room | 26 bytes/s, 48 KB | 14 bytes/s, 48 KB | A few steps apart |
-| Near | 335 bytes/s, 256 KB | 187 bytes/s, 128 KB | Side by side. Weak against echo |
+| Far | 1.5 bytes/s, 20 KB at most | 3 bytes/s, 24 KB | Longest reach, and the best with echo, noise and movement |
+| Room | 37 bytes/s, 64 KB | 14 bytes/s, 48 KB | A few steps apart, quiet room. Keep still when using Music |
+| Near | 320 bytes/s, 256 KB | 187 bytes/s, 128 KB | Side by side. Weak against echo |
 
 These figures come from simulated rooms. Reach on real devices depends on their
 speaker and microphone, and has not been measured. Sound spreads, so any
@@ -126,12 +127,19 @@ the camera's brightness curve, and learns from known symbols how this camera mix
 colours and smears one into the next, much like the pattern reader. It uses the
 sound mode's convolutional code, thinned to rate 3/4, and its chunks.
 
-The sound mode (`web/tone.js`) opens each frame with a sweep, found by matched
-filter. Far and Room then send one to four tones at a time from a grid, and only
+Silent sound (`web/tone.js`) opens each frame with a sweep, found by matched
+filter. Far and Room then send one or two tones at a time from a grid, and only
 which is loudest matters, so echo and movement do little harm. The receiver counts
 the last tone's energy as expected echo and searches for the pitch shift of a
-moving hand. Near sends 25 to 42 tones at once, two bits in each change of phase. All
-use a 256-state convolutional code, and frames past the last chunk are random
+moving hand. Near sends 25 tones at once, two bits in each change of phase.
+
+Musical Far (`web/melody.js`) strikes two notes every 0.15 seconds. Each is one of
+eight from the five-note scale of the current chord, which is three bits a note, so
+any message stays in harmony. Every frame opens with the same eight-note theme, and
+the receiver finds its place by it. Musical Room and Near play a fixed tune, with
+84 or 164 quiet tones above it that sound like rain and work like silent Near.
+
+All use a 256-state convolutional code, and frames past the last chunk are random
 combinations over GF(256), so any lost frame is replaced by any later one.
 
 The vibration mode (`web/buzz.js`) is separate and plain JavaScript. A motor

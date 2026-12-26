@@ -1,5 +1,5 @@
 // Plays a message on this device's speaker.
-import { BANDS, chime } from './tone.js';
+import { BANDS } from './tone.js';
 
 const AHEAD = 4; // seconds of sound kept ready
 
@@ -13,7 +13,7 @@ export class Speaker {
     this.audio.resume();
     if (this.audio.sampleRate < BANDS[rate.band].least) {
       this.stop();
-      throw new Error('The sound output cannot play tones this high. Disconnect Bluetooth headphones or speakers, or choose Audible.');
+      throw new Error('The sound output cannot play tones this high. Disconnect Bluetooth headphones or speakers, or choose Music.');
     }
     this.gain = this.audio.createGain();
     this.gain.connect(this.audio.destination);
@@ -31,23 +31,26 @@ export class Speaker {
       let next = 0;
       let seq = 0;
       let busy = true;
-      /** Lines up a sound after the last one. Returns when it starts. */
-      const add = (sound) => {
+      const source = (sound) => {
         const buffer = audio.createBuffer(1, sound.length, audio.sampleRate);
         buffer.copyToChannel(sound, 0);
-        const source = audio.createBufferSource();
-        source.buffer = buffer;
-        source.connect(this.gain);
-        const at = Math.max(next, audio.currentTime + 0.1);
-        source.start(at);
-        next = at + buffer.duration;
-        return at;
+        const node = audio.createBufferSource();
+        node.buffer = buffer;
+        node.connect(this.gain);
+        return node;
       };
       worker.onerror = () => reject(new Error('The sound could not be made. Reload the page and try again.'));
       worker.onmessage = ({ data }) => {
         busy = false;
-        if (!next && rate.band === 'heard') add(chime(audio.sampleRate));
-        queue.push({ at: add(data.sound), seq: data.seq, of: data.chunks });
+        const at = Math.max(next, audio.currentTime + 0.1);
+        if (data.song) {
+          const song = source(data.song);
+          song.loop = true;
+          song.start(at);
+        }
+        source(data.sound).start(at);
+        next = at + data.seconds; // the last notes may ring on after this
+        queue.push({ at, seq: data.seq, of: data.chunks });
         more();
       };
       const more = () => {
@@ -72,8 +75,8 @@ export class Speaker {
     this.worker?.terminate();
     document.removeEventListener('visibilitychange', this.seen);
     // Fade out: a sudden end is an audible click.
-    this.gain?.gain.setTargetAtTime(0, this.audio.currentTime, 0.01);
-    setTimeout(() => this.audio.close(), 80);
+    this.gain?.gain.setTargetAtTime(0, this.audio.currentTime, 0.06);
+    setTimeout(() => this.audio.close(), 400);
     if (navigator.audioSession) navigator.audioSession.type = 'auto';
   }
 }

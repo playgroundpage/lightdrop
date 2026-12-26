@@ -55,7 +55,7 @@ await page.addInitScript(() => {
   window.sounds = [];
   const real = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (at) {
-    window.sounds.push({ at, rate: this.buffer.sampleRate, data: this.buffer.getChannelData(0).slice() });
+    window.sounds.push({ at, loop: this.loop, rate: this.buffer.sampleRate, data: this.buffer.getChannelData(0).slice() });
     window.now = () => this.context.currentTime;
     real.call(this, at);
   };
@@ -80,7 +80,7 @@ await page.waitForTimeout(spare * 1000);
 const calls = await page.evaluate(() => window.calls);
 // The page keeps a few seconds of sound ready. Keep what had started by now.
 const sounds = await page.evaluate(() => window.sounds.filter((s) => s.at < window.now())
-  .map((s) => ({ at: s.at, rate: s.rate, data: btoa(Array.from(new Uint8Array(s.data.buffer), (b) => String.fromCharCode(b)).join('')) })));
+  .map((s) => ({ at: s.at, rate: s.rate, loop: s.loop, data: btoa(Array.from(new Uint8Array(s.data.buffer), (b) => String.fromCharCode(b)).join('')) })));
 const lights = await page.evaluate(() => window.lights);
 await page.tap(await page.isVisible('#glow-stop') ? '#glow-stop' : '#out-stop');
 const after = await page.evaluate(() => new Promise((r) => {
@@ -122,7 +122,12 @@ if (link === 'light') {
   sr = sounds[0].rate;
   const parts = sounds.map((s) => { const b = Buffer.from(s.data, 'base64'); return [Math.round((s.at - sounds[0].at) * sr), new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))]; });
   const x = new Float32Array(Math.max(...parts.map(([at, d]) => at + d.length)));
-  for (const [at, d] of parts) x.set(d, at);
+  // Sounds ring over each other, and the tune repeats until Stop.
+  parts.forEach(([at, d], n) => {
+    const s = sounds[n];
+    const end = s.loop ? x.length - at : d.length;
+    for (let i = 0; i < end; i++) x[at + i] += d[i % d.length];
+  });
   pcm = play(x, (silent ? ROOMS : LOUD)[arg('room', 'room')], sr, 2);
   const top = pcm.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   pcm = pcm.map((v) => v * 0.8 / top);
@@ -147,9 +152,9 @@ try {
   const t = Date.now();
   await page.click('#in-start');
   if (shots && link === 'light') { await page.waitForTimeout(9000); await page.screenshot({ path: `${shots}/light-looking.png` }); }
-  if (shots) { await page.waitForFunction(() => /of/.test(document.querySelector('#in-parts').textContent), null, { timeout: 60000 }); await page.screenshot({ path: `${shots}/${link}-listen.png` }); }
+  if (shots) { await page.waitForFunction(() => /of/.test(document.querySelector('#in-parts').textContent), null, { timeout: 150_000 }); await page.screenshot({ path: `${shots}/${link}-listen.png` }); }
   if (locked) {
-    await page.waitForSelector('#in-unlock:not([hidden])', { timeout: 60000 });
+    await page.waitForSelector('#in-unlock:not([hidden])', { timeout: 150_000 });
     await page.fill('#in-key', 'not the passphrase');
     await page.click('#in-open');
     await page.waitForSelector('#in-key-fault:not([hidden])');
@@ -157,7 +162,7 @@ try {
     await page.fill('#in-key', phrase);
     await page.click('#in-open');
   }
-  await page.waitForSelector('#in-done:not([hidden])', { timeout: 60000 });
+  await page.waitForSelector('#in-done:not([hidden])', { timeout: 150_000 });
   if (shots) await page.screenshot({ path: `${shots}/${link}-done.png` });
   let got;
   if (asFile) {

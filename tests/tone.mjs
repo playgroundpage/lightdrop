@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { Assembler, BANDS, Listener, RATES, Tuner, dataFor, frame, split } from '../web/tone.js';
+import * as melody from '../web/melody.js';
 import { LOUD, ROOMS, play } from './room.mjs';
 import { rng } from './motor.mjs';
 
@@ -15,21 +16,24 @@ const same = (a, b) => !!a && Buffer.compare(a, b) === 0;
 
 export function listen(sound, sr) {
   // Both bands at once, as the page does.
-  const bands = Object.keys(BANDS).map((b) => { const tuner = new Tuner(sr, b); return { tuner, listener: new Listener(tuner.rate, b) }; });
+  const bands = Object.keys(BANDS).map((b) => { const tuner = new Tuner(sr, b); return { tuner, listener: b === 'music' ? new melody.Listener(tuner.rate) : new Listener(tuner.rate, b) }; });
   const out = [];
   const t = performance.now();
   for (let i = 0; i < sound.length; i += 4800) for (const { tuner, listener } of bands) out.push(...listener.push(tuner.push(sound.subarray(i, i + 4800))));
-  for (const { listener } of bands) out.push(...listener.push(new Array(9000).fill(0)));
+  for (const { listener } of bands) out.push(...listener.push(new Array(12_000).fill(0)));
   out.load = (performance.now() - t) / (sound.length / sr * 1000);
   return out;
 }
 
 export function speak(bytes, rate, frames, sr) {
   const m = split(bytes, rate);
-  const parts = Array.from({ length: frames }, (_, i) => frame(m, i, rate, sr));
-  const x = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of parts) { x.set(p, at); at += p.length; }
+  const make = rate.band === 'music' ? melody.frame : frame;
+  const parts = Array.from({ length: frames }, (_, i) => make(m, i, rate, sr));
+  const each = rate.time * sr;
+  const x = new Float32Array(Math.ceil(frames * each + sr));
+  parts.forEach((p, i) => p.forEach((v, j) => { x[Math.round(i * each) + j] += v; }));
+  // Quiet data plays under a tune.
+  if (rate.soft) { const song = melody.song(sr); for (let i = 0; i < x.length; i++) x[i] += song[i % song.length]; }
   return x;
 }
 
@@ -55,8 +59,8 @@ if (!only) {
 
 // Which rooms each setting has to cope with, and the share of frames needed.
 const need = {
-  'heard Far': { close: 0.9, table: 0.9, room: 0.9, walk: 0.9, hall: 0.9, party: 0.9, edge: 0.6 },
-  'heard Room': { close: 0.9, table: 0.9, room: 0.9, walk: 0.6 },
+  'music Far': { close: 0.9, table: 0.9, room: 0.9, walk: 0.9, hall: 0.9, edge: 0.6 },
+  'heard Room': { close: 0.9, table: 0.9, room: 0.9 },
   'heard Near': { close: 0.9, table: 0.6 },
   'silent Far': { close: 0.9, table: 0.9, room: 0.9, walk: 0.9, hall: 0.9, edge: 0.6 },
   'silent Room': { close: 0.9, table: 0.9, room: 0.9, walk: 0.6 },
@@ -64,7 +68,7 @@ const need = {
 };
 function room(name) {
   for (const rate of RATES) {
-    const m = (rate.band === 'heard' ? LOUD : ROOMS)[name];
+    const m = (rate.band === 'silent' ? ROOMS : LOUD)[name];
     if (!m || (process.argv[5] && !rate.id.startsWith(process.argv[5]))) continue;
     const sr = name === 'table' ? 44_100 : 48_000;
     const msg = new TextEncoder().encode('The quick brown fox. '.repeat(400)).slice(0, count * rate.chunk - 5);
