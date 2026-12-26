@@ -4,7 +4,7 @@
 //
 // node tests/e2e.mjs [--camera phone|poor|webcam] [--speed 0..4] [--bytes n]
 //                    [--secs n] [--fps n] [--lock] [--shots dir]
-//                    [--jpeg quality] [--grab bitmap|canvas] [--view phone]
+//                    [--site url] [--jpeg quality] [--grab bitmap|canvas] [--view phone]
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -25,7 +25,7 @@ const server = createServer((q, r) => {
   if (!fs.existsSync(f)) return r.writeHead(404).end();
   r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }).end(fs.readFileSync(f));
 }).listen(0);
-const site = `http://localhost:${server.address().port}/`;
+const site = arg('site', `http://localhost:${server.address().port}/`);
 const watch = (page, who) => {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(`${who} ${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => console.log(`${who} threw: ${e.message}`));
