@@ -1,0 +1,98 @@
+# Lightdrop
+
+Send files from a screen to a camera. One device shows a moving colour pattern;
+the other reads it with its camera and rebuilds the files. Nothing goes over a
+network: no server, no account, no pairing.
+
+**https://playgroundpage.github.io/lightdrop/**
+
+## Use
+
+1. On the sending device choose **Send**, add files, then **Show pattern**.
+2. On the other device choose **Receive** and fill the camera view with the
+   pattern, all four corners in sight.
+3. When it finishes, save the files. Stop the sender.
+
+The receiver can join at any time and recover from interruptions. Every pattern
+carries new information, so nothing has to be shown again in order.
+
+If reading is patchy, move closer, turn the screen brightness up, or lower the
+speed on the sender. The speed can change while a transfer runs.
+
+## Speed
+
+Rates on a 16:10 screen. "Shown" is what the pattern carries. "Received" is what
+the simulated cameras in `sim/` recovered; **real phones will differ**.
+
+| Setting | Tiles | Bits per cell | Patterns a second | Shown | Received |
+|---|---|---|---|---|---|
+| Sturdy | 3 × 2 | 2 | 12 | 25 KB/s | |
+| Steady | 5 × 3 | 2 | 15 | 77 KB/s | 77 KB/s, even on a poor camera |
+| Fast | 6 × 4 | 3 | 20 | 248 KB/s | 248 KB/s at 30 fps |
+| Faster | 8 × 5 | 3 | 20 | 413 KB/s | 413 KB/s at 30 fps |
+| Limit | 10 × 6 | 3 | 30 | 930 KB/s | 920 KB/s at 60 fps |
+
+A camera link is good for documents, photos and keys. For hundreds of megabytes
+use a cable or a network. One transfer holds up to 350 MB.
+
+## Security
+
+- **No network.** The page's content security policy only allows requests to its
+  own address, for its own files. Your files are never part of a request. After
+  the first visit it works in airplane mode.
+- **Line of sight.** Anyone who can film the sender's screen can read an unlocked
+  transfer. Lock it with a passphrase for anything private.
+- **Locking.** AES-256-GCM, key from PBKDF2-SHA-256 with 600,000 rounds and a
+  random salt. File names and types are encrypted too; the total size is not. A
+  recording can be attacked offline, so use the generated passphrase (60 random
+  bits) or a long one, and share it by another route.
+- **Checking.** SHA-256 over the whole transfer is verified before anything can be
+  saved. It catches errors. Only a locked transfer also proves who sent it, to
+  someone who knows the passphrase.
+- **Received names** are stripped of paths, control and text-direction characters.
+  Received files are as trustworthy as their sender.
+
+## How it works
+
+1. **Pack.** Files plus a small header, gzipped if that helps, then encrypted if
+   locked.
+2. **Fountain code.** RaptorQ (RFC 6330) turns the data into an endless stream of
+   packets. Any set about 1% larger than the original rebuilds it.
+3. **Frame.** Each packet is protected by the 802.11n LDPC code (1944 bits, rate
+   3/4) and fills one plane (green, red or blue) of one 45 × 45 cell tile. Tiles
+   decode on their own, so a picture torn by the shutter still delivers most of
+   its data.
+4. **Read.** The receiver finds four corner patterns, follows the small markers
+   to undo lens distortion and hand shake, and samples each cell.
+5. **Equalise.** A linear filter, trained on known cells and then on data already
+   decoded, undoes blur, colour mixing and white balance. It retrains on every
+   frame, so it adapts to each camera and screen.
+
+| Path | What it is |
+|---|---|
+| `codec/` | The codec, in Rust, compiled to WebAssembly |
+| `web/` | The site: plain HTML, CSS and JavaScript modules, no dependencies |
+| `sim/` | A simulated camera: tilt, blur, noise, glare, smeared colour, rolling shutter |
+| `tests/` | Full transfer through real browser pages; large transfers |
+
+## Develop
+
+```sh
+rustup target add wasm32-unknown-unknown
+./build.sh                        # codec -> web/codec.wasm
+cargo test --release              # codec and simulated-camera tests
+node tests/large.mjs 100          # 100 MB with 20% loss
+npm i --no-save playwright && node tests/e2e.mjs --camera poor --speed 1
+python3 -m http.server -d web     # cameras need https or localhost
+```
+
+Measure a change: `target/release/lightdrop-sim link phone 6x4 3 30 10 25 50`
+(camera, grid, bits per cell, camera fps, exposure, readout, hold in ms).
+
+For your own copy, run `tools/qr.py https://you.github.io/repo/` to redraw the QR
+code on the Send page.
+
+## Licence
+
+MIT. Includes [raptorq](https://github.com/cberner/raptorq) (Apache-2.0) and the
+[Inter](https://rsms.me/inter/) typeface (OFL).

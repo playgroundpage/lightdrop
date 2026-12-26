@@ -1,0 +1,9 @@
+[package]
+name = "lightdrop-sim"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Simulated camera channel used to test and tune the codec"
+
+[dependencies]
+lightdrop-codec = { path = "../codec" }

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self' blob: mediastream:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0A0D13" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FAFAF9" media="(prefers-color-scheme: light)">
+<title>Lightdrop: send files by light</title>
+<meta name="description" content="Send files from one screen to another device's camera. No server, no upload, no pairing.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<header class="bar" id="bar">
+  <a class="brand" href="#" aria-label="Lightdrop, home">
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect class="mark" width="20" height="20" rx="4"/><path class="mark-ink" d="M5 5h4v4H5zM11 11h4v4h-4z"/><path class="mark-ink" d="M11 5h4v4h-4zM5 11h4v4H5z" opacity=".4"/></svg>
+    <span>Lightdrop</span>
+  </a>
+  <span class="crumb" id="crumb"></span>
+</header>
+
+<noscript><p class="page">Lightdrop needs JavaScript. All of it runs on this device.</p></noscript>
+
+<main>
+
+<!-- Home -->
+<section class="page" id="home" hidden>
+  <h1>Send files by light</h1>
+  <p class="lead">One screen shows a moving pattern. The other device’s camera reads it and rebuilds the files.</p>
+
+  <nav class="choices" aria-label="Start">
+    <a href="#send">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M8 10.500v-8M5 5.250 8 2.500l3 2.750"/><path d="M2.500 9.500v4h11v-4" opacity=".5"/></svg>
+      <span><b>Send</b><small>Choose files and show the pattern on this screen</small></span>
+    </a>
+    <a href="#receive">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M2.500 5.500v-3h3M10.500 2.500h3v3M13.500 10.500v3h-3M5.500 13.500h-3v-3"/><path d="M6 6h4v4H6z" opacity=".5"/></svg>
+      <span><b>Receive</b><small>Point this device’s camera at the pattern</small></span>
+    </a>
+  </nav>
+
+  <dl class="facts">
+    <div><dt>Path</dt><dd>Screen to camera. No server, account or upload.</dd></div>
+    <div><dt>Check</dt><dd>SHA-256 of the whole transfer, before anything can be saved.</dd></div>
+    <div><dt>Lock</dt><dd>Optional passphrase, AES-256. Anyone who can film the screen can read an unlocked transfer.</dd></div>
+    <div><dt>Speed</dt><dd>About 200 KB a second at the usual setting: 1 MB in 5 seconds, 10 MB in 50. Best below 50 MB.</dd></div>
+    <div><dt>Offline</dt><dd id="offline">Getting ready to work without a connection.</dd></div>
+  </dl>
+</section>
+
+<!-- Send: set-up -->
+<section class="page" id="send" hidden>
+  <h1>Send</h1>
+  <input type="file" id="pick" multiple hidden>
+
+  <div class="drop" id="drop">
+    <button class="btn" id="choose">Choose files</button>
+    <span class="soft wide-only">or drop them anywhere on this page</span>
+  </div>
+
+  <div id="chosen" hidden>
+    <table class="files">
+      <thead><tr><th scope="col">Name</th><th scope="col" class="num">Size</th><td></td></tr></thead>
+      <tbody id="list"></tbody>
+      <tfoot><tr><th scope="row" id="total-count"></th><td class="num" id="total-size"></td><td></td></tr></tfoot>
+    </table>
+    <button class="btn plain" id="more">Add files</button>
+
+    <fieldset class="field">
+      <legend>Speed</legend>
+      <div class="seg" id="speeds"></div>
+      <p class="soft" id="speed-note" aria-live="polite"></p>
+    </fieldset>
+
+    <div class="field">
+      <label class="check"><input type="checkbox" id="lock"><span>Lock with a passphrase</span></label>
+      <div id="lock-body" hidden>
+        <div class="phrase">
+          <input type="text" id="phrase" class="text" aria-label="Passphrase" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" minlength="8">
+          <button class="btn" id="copy">Copy</button>
+        </div>
+        <p class="soft" id="phrase-note">Tell the receiver yourself. It is not part of the pattern and is hidden while the pattern shows.</p>
+      </div>
+    </div>
+
+    <p class="fault" id="send-fault" role="alert" hidden></p>
+    <div class="actions">
+      <button class="btn main" id="start">Show pattern</button>
+      <span class="soft">The pattern flickers quickly.</span>
+    </div>
+  </div>
+
+  <aside class="other wide-only" id="other" hidden>
+    <img src="qr.svg" width="96" height="96" alt="QR code that opens the receiving page">
+    <p><b>On the other device</b><small id="other-url"></small><small>Scan this with its camera app. It opens the receiving page.</small></p>
+  </aside>
+</section>
+
+<!-- Receive: finished -->
+<section class="page" id="done" hidden>
+  <h1 id="done-title">Received</h1>
+  <form id="unlock" hidden>
+    <p class="lead">This transfer is locked. Enter the passphrase the sender chose.</p>
+    <div class="phrase">
+      <input type="text" id="key" class="text" aria-label="Passphrase" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+      <button class="btn main" id="open">Unlock</button>
+    </div>
+    <p class="fault" id="key-fault" role="alert" hidden></p>
+  </form>
+  <p class="fault" id="done-fault" role="alert" hidden></p>
+  <button class="btn main" id="redo" hidden>Receive again</button>
+  <div id="result" hidden>
+    <table class="files">
+      <thead><tr><th scope="col">Name</th><th scope="col" class="num">Size</th><td></td></tr></thead>
+      <tbody id="got"></tbody>
+      <tfoot><tr><th scope="row" id="got-count"></th><td class="num" id="got-size"></td><td></td></tr></tfoot>
+    </table>
+    <div class="actions">
+      <button class="btn main" id="save-all">Save</button>
+      <button class="btn" id="share" hidden>Share</button>
+      <button class="btn plain" id="again">Receive more</button>
+    </div>
+    <dl class="facts">
+      <div><dt>Check</dt><dd id="proof"></dd></div>
+      <div><dt>Took</dt><dd id="took"></dd></div>
+      <div><dt>Kept</dt><dd>In this page only. Closing it discards files you have not saved.</dd></div>
+    </dl>
+  </div>
+</section>
+
+</main>
+
+<!-- Send: showing -->
+<section class="stage" id="show" aria-label="Sending" hidden>
+  <div class="field-of-view" id="screen"><canvas id="code" role="img" aria-label="Moving pattern for the other device’s camera"></canvas></div>
+  <div class="panel">
+    <div class="line">
+      <p class="state" id="show-state" aria-live="polite">Preparing</p>
+      <p class="soft" id="show-note"></p>
+    </div>
+    <div class="track"><i id="show-bar"></i></div>
+    <div class="controls">
+      <div class="stepper" role="group" aria-label="Speed">
+        <button class="btn" id="slower" aria-label="Slower">−</button>
+        <output id="speed-now"></output>
+        <button class="btn" id="faster" aria-label="Faster">+</button>
+      </div>
+      <button class="btn main" id="stop">Stop</button>
+    </div>
+  </div>
+</section>
+
+<!-- Receive: reading -->
+<section class="stage" id="look" aria-label="Receiving" hidden>
+  <div class="field-of-view"><video id="view" playsinline muted autoplay></video><svg id="outline" aria-hidden="true"><polygon id="quad" points=""/></svg></div>
+  <div class="panel">
+    <div class="line">
+      <p class="state" id="look-state" aria-live="polite">Starting the camera</p>
+      <p class="soft" id="look-note"></p>
+    </div>
+    <canvas class="map" id="map" width="512" height="1" role="progressbar" aria-label="Parts received" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+    <dl class="figures">
+      <div><dt>Received</dt><dd id="fig-have">0%</dd></div>
+      <div><dt>Rate</dt><dd id="fig-rate">–</dd></div>
+      <div><dt>Left</dt><dd id="fig-left">–</dd></div>
+    </dl>
+    <div class="controls">
+      <button class="btn" id="flip" hidden>Switch camera</button>
+      <button class="btn main" id="retry" hidden>Try again</button>
+      <button class="btn" id="cancel">Cancel</button>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

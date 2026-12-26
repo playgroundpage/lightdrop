@@ -1,0 +1,12 @@
+[package]
+name = "lightdrop-codec"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Screen-to-camera file transfer codec: colour cell grid, LDPC, RaptorQ"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+raptorq = "2.0.2"
