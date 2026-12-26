@@ -61,3 +61,33 @@ export async function stayAwake(on) {
 document.addEventListener('visibilitychange', () => {
   if (wanted && document.visibilityState === 'visible') stayAwake(true);
 });
+
+/** A row of choices of which one is picked. */
+export function segments(box, group, names, picked, onpick) {
+  box.append(...names.map((name, i) => {
+    const l = document.createElement('label');
+    const r = document.createElement('input');
+    r.type = 'radio';
+    r.name = group;
+    r.checked = i === picked;
+    r.onchange = () => onpick(i);
+    l.append(r, name);
+    return l;
+  }));
+}
+
+export function download(file) {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export async function copyFrom(button, text) {
+  const was = button.textContent;
+  await navigator.clipboard.writeText(text);
+  button.textContent = 'Copied';
+  setTimeout(() => { button.textContent = was; }, 1500);
+}

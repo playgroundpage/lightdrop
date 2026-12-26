@@ -131,6 +131,12 @@ small { display: block; font-size: var(--small); line-height: 18px; color: var(-
 .facts dt { color: var(--soft); }
 #result .facts { margin-top: 40px; }
 
+.modes { margin-top: 32px; }
+.modes a { display: grid; place-items: center; height: var(--ctl); color: var(--soft); text-decoration: none; }
+.modes a + a { border-left: 1px solid var(--line); }
+.modes a[aria-current] { color: var(--ink); font-weight: 500; background: var(--hover); }
+.modes + .choices { margin-top: 16px; }
+
 /* Controls */
 .btn {
   height: var(--ctl);
@@ -166,6 +172,16 @@ small { display: block; font-size: var(--small); line-height: 18px; color: var(-
   font: 400 16px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 @media (pointer: fine) { .text { font-size: 13px; } }
+
+.area { display: block; width: 100%; height: auto; margin-top: 8px; padding: 8px 12px; resize: vertical; }
+#feel-done .area { margin-top: 32px; }
+#feel-done .facts, .live .facts { margin-top: 32px; }
+#buzz-file { margin: 8px 0 0 -12px; }
+.live { margin-top: 32px; }
+.live .track { margin-top: 16px; }
+.live .facts div { align-items: center; }
+.live .facts .meter { display: block; width: 160px; height: 8px; border-radius: 2px; overflow: hidden; background: var(--edge); }
+.meter i { display: block; width: 0; height: 100%; background: var(--ink); }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 40px; }
 

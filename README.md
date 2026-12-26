@@ -19,6 +19,18 @@ carries new information, so nothing has to be shown again in order.
 If reading is patchy, move closer, turn the screen brightness up, or lower the
 speed on the sender. The speed can change while a transfer runs.
 
+### By vibration
+
+For a passphrase, a link or a short note (up to 1,000 bytes), choose
+**Vibration**. An Android phone in Chrome buzzes the text out; any phone or laptop
+pressed against it picks the buzz up through its microphone. It carries about one
+byte a second, so a passphrase takes about 20 seconds. iPhones do not let web
+pages vibrate, so they can only receive. It is not encrypted: someone close enough
+to record the buzz could read it.
+
+It suits handing over the passphrase of a locked camera transfer, which keeps that
+secret off the screen.
+
 ## Speed
 
 Rates on a 16:10 screen. "Shown" is what the pattern carries. "Received" is what
@@ -68,6 +80,12 @@ use a cable or a network. One transfer holds up to 350 MB.
    decoded, undoes blur, colour mixing and white balance. It retrains on every
    frame, so it adapts to each camera and screen.
 
+The vibration mode (`web/buzz.js`) is separate and plain JavaScript. A motor
+starts more sharply than it stops, so each gap between two starts carries two bits
+by its length. The receiver splits the sound into bands, scores every moment as a
+possible start, and picks the likeliest sequence by dynamic programming. Parts
+carry a CRC, and Reed-Solomon parity makes every extra part useful.
+
 | Path | What it is |
 |---|---|
 | `codec/` | The codec, in Rust, compiled to WebAssembly |
@@ -82,7 +100,9 @@ rustup target add wasm32-unknown-unknown
 ./build.sh                        # codec -> web/codec.wasm
 cargo test --release              # codec and simulated-camera tests
 node tests/large.mjs 100          # 100 MB with 20% loss
+node tests/buzz.mjs               # vibration over simulated motors
 npm i --no-save playwright && node tests/e2e.mjs --camera poor --speed 1
+node tests/buzz-e2e.mjs           # vibration through the real pages
 python3 -m http.server -d web     # cameras need https or localhost
 ```
 

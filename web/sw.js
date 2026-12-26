@@ -1,8 +1,9 @@
 // Keeps a copy of the app so it opens without a connection. The network copy
 // wins when there is one, so updates arrive on the next visit.
-const CACHE = 'lightdrop-1';
+const CACHE = 'lightdrop-2';
 const FILES = ['./', 'app.js', 'ui.js', 'send.js', 'receive.js', 'container.js', 'codec.js',
-  'tx-worker.js', 'rx-worker.js', 'build-worker.js', 'codec.wasm', 'style.css', 'fonts/inter.woff2',
+  'tx-worker.js', 'rx-worker.js', 'build-worker.js', 'buzz.js', 'buzz-message.js', 'buzz-send.js',
+  'buzz-receive.js', 'buzz-worker.js', 'buzz-worklet.js', 'codec.wasm', 'style.css', 'fonts/inter.woff2',
   'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'qr.svg'];
 
 self.addEventListener('install', (e) => {

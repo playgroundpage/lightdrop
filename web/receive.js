@@ -1,5 +1,5 @@
 import { digestHex, matchesDigest, readMeta, safeName, unpack, WrongPhrase, zip } from './container.js';
-import { $, button, fileRows, plural, size, stayAwake, time } from './ui.js';
+import { $, button, download, fileRows, plural, size, stayAwake, time } from './ui.js';
 
 const SYMBOL = 172;
 let run = null;
@@ -355,11 +355,6 @@ async function open(phrase) {
 }
 
 function save(file) {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  download(file);
   if (got.files.length === 1) got.saved = true;
 }

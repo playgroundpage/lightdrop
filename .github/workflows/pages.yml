@@ -26,6 +26,7 @@ jobs:
       - run: cargo test --release
       - run: ./build.sh
       - run: node tests/large.mjs 10
+      - run: node tests/buzz.mjs 3
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web

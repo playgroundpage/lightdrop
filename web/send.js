@@ -1,5 +1,5 @@
 import { makePhrase, pack } from './container.js';
-import { $, button, fileRows, plural, size, stayAwake, time } from './ui.js';
+import { $, button, copyFrom, fileRows, plural, segments, size, stayAwake, time } from './ui.js';
 
 const SYMBOL = 172; // file bytes per codeword
 const QUIET = 3; // light border around the pattern, in cells
@@ -58,16 +58,7 @@ function add(list) {
 }
 
 export function initSend() {
-  $('speeds').append(...SPEEDS.map((s, i) => {
-    const l = document.createElement('label');
-    const r = document.createElement('input');
-    r.type = 'radio';
-    r.name = 'speed';
-    r.checked = i === speed;
-    r.onchange = () => { speed = i; estimate(); };
-    l.append(r, s.name);
-    return l;
-  }));
+  segments($('speeds'), 'speed', SPEEDS.map((s) => s.name), speed, (i) => { speed = i; estimate(); });
   const pick = $('pick');
   $('choose').onclick = $('more').onclick = () => pick.click();
   pick.onchange = () => { add([...pick.files]); pick.value = ''; };
@@ -88,11 +79,7 @@ export function initSend() {
     $('lock-body').hidden = !$('lock').checked;
     if ($('lock').checked && !$('phrase').value) $('phrase').value = makePhrase();
   };
-  $('copy').onclick = async () => {
-    await navigator.clipboard.writeText($('phrase').value);
-    $('copy').textContent = 'Copied';
-    setTimeout(() => { $('copy').textContent = 'Copy'; }, 1500);
-  };
+  $('copy').onclick = () => copyFrom($('copy'), $('phrase').value);
   $('start').onclick = start;
   $('stop').onclick = stop;
   $('slower').onclick = () => step(-1);
