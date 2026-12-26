@@ -1,36 +1,44 @@
-// The sound link: bytes to sound near 19 kHz and back. Pure functions, no page.
+// The sound link: bytes to sound and back, near 19 kHz where most people hear
+// nothing, or at 1.7 to 5.8 kHz where they do. Pure functions, no page.
 //
 // Each frame opens with a sweep, which stays easy to find far below the noise,
 // then carries `session, chunks, seq, data, crc24` through a convolutional code.
 //
-//   Far, Room   One or three tones at a time, picked from a grid. Only which tone
+//   Far, Room   One or a few tones at a time, picked from a grid. Only which tone
 //               is loudest matters, so echo and movement do little harm.
-//   Near        25 tones at once, each carrying two bits in its change of phase.
+//   Near        Many tones at once, each carrying two bits in its change of phase.
 //
 // Frames past the last chunk are random combinations of all chunks. Any `chunks`
 // frames, give or take one, rebuild the message.
 
 import { crc16 } from './buzz.js';
 
-const CENTER = 18_750;
-const LOW = 17_500; // nothing is sent below this
+/** `least`: samples a second a device needs to carry the band. `low`, `high`: the
+    edges of what is sent. `pass`: how far from the centre the receiver listens. */
+export const BANDS = {
+  heard: { center: 3750, low: 1650, high: 5850, pass: 3500, speed: 8000, least: 16_000 },
+  silent: { center: 18_750, low: 17_150, high: 20_300, pass: 2000, speed: 6000, least: 44_100 },
+};
 const HEAD = 6;
 const CRC = 3;
 const TAIL = 8; // zero bits that close the code
 export const MAX_CHUNKS = 1000;
-export const MIN_RATE = 44_100; // samples a second needed to carry the band
 
 /** `use`: seconds measured per symbol. `guard`: seconds left for echo first. */
 export const RATES = [
-  { name: 'Far', chunk: 24, sweep: 0.25, use: 1 / 12, guard: 0.004, groups: 1, tones: 128, low: 17_700, up: true },
-  { name: 'Room', chunk: 48, sweep: 0.12, use: 1 / 31.25, guard: 0.004, groups: 2, tones: 32, low: 17_640, up: false },
-  { name: 'Near', chunk: 128, sweep: 0.043, use: 1 / 93.75, guard: 0.0027, carriers: 25, low: 17_640, up: true },
+  { band: 'heard', name: 'Far', chunk: 24, sweep: 0.25, use: 1 / 12, guard: 0.004, groups: 1, tones: 256, low: 1750, up: true },
+  { band: 'heard', name: 'Room', chunk: 48, sweep: 0.12, use: 1 / 31.25, guard: 0.004, groups: 4, tones: 32, low: 1770, up: false },
+  { band: 'heard', name: 'Near', chunk: 256, sweep: 0.043, use: 1 / 93.75, guard: 0.0027, carriers: 42, low: 1800, up: true },
+  { band: 'silent', name: 'Far', chunk: 24, sweep: 0.25, use: 1 / 12, guard: 0.004, groups: 1, tones: 128, low: 17_700, up: true },
+  { band: 'silent', name: 'Room', chunk: 48, sweep: 0.12, use: 1 / 31.25, guard: 0.004, groups: 2, tones: 32, low: 17_640, up: false },
+  { band: 'silent', name: 'Near', chunk: 128, sweep: 0.043, use: 1 / 93.75, guard: 0.0027, carriers: 25, low: 17_640, up: true },
 ];
 for (const r of RATES) {
   r.space = 1 / r.use;
   r.count = r.carriers ?? r.groups * r.tones;
   r.bits = r.carriers ? 2 * r.carriers : r.groups * Math.log2(r.tones); // per symbol
   r.coded = 2 * ((HEAD + r.chunk + CRC) * 8 + TAIL);
+  r.id = `${r.band} ${r.name}`;
   r.symbols = Math.ceil(r.coded / r.bits) + (r.carriers ? 1 : 0);
   r.gap = 0.006;
   r.pause = 0.02;
@@ -160,7 +168,7 @@ const OUT = Uint8Array.from({ length: 512 }, (_, s) => {
 
 const orders = new Map();
 /** Where each coded bit goes, so a burst of noise lands on bits far apart. */
-export function order(n) {
+function order(n) {
   if (!orders.has(n)) {
     const r = random(n);
     const o = Uint16Array.from({ length: n }, (_, i) => i);
@@ -172,7 +180,7 @@ export function order(n) {
 
 const veil = (bytes) => { const r = random(bytes.length); return bytes.map((b) => b ^ (r() & 255)); };
 
-export function encode(bytes, length) {
+function encode(bytes, length) {
   const o = order(length);
   const out = new Uint8Array(length);
   let s = 0;
@@ -188,7 +196,7 @@ export function encode(bytes, length) {
 }
 
 /** Viterbi. `soft` is positive where a bit looks like 0. */
-export function decode(soft, coded) {
+function decode(soft, coded) {
   const o = order(coded);
   const steps = coded / 2;
   let score = new Float32Array(256).fill(-1e9);
@@ -218,6 +226,33 @@ export function decode(soft, coded) {
   return veil(bytes);
 }
 
+/** The coded bits to send when leaving out two of every six, which the code can
+    mostly do without. */
+export function thin(coded) {
+  return Array.from({ length: coded }, (_, i) => i).filter((i) => i % 6 !== 3 && i % 6 !== 4);
+}
+
+/** Bits to send for `bytes`, in sending order. */
+export function toBits(bytes, r) {
+  const all = encode(bytes, r.coded);
+  if (!r.kept) return all;
+  const from = order(r.coded);
+  const to = order(r.kept.length);
+  const bits = new Uint8Array(r.kept.length);
+  r.kept.forEach((k, j) => { bits[to[j]] = all[from[k]]; });
+  return bits;
+}
+
+/** Bytes from soft bits in sending order, positive where a bit looks like 0. */
+export function fromBits(soft, r) {
+  if (!r.kept) return decode(soft, r.coded);
+  const all = new Float32Array(r.coded); // left out means no opinion
+  const from = order(r.coded);
+  const to = order(r.kept.length);
+  r.kept.forEach((k, j) => { all[from[k]] = soft[to[j]]; });
+  return decode(all, r.coded);
+}
+
 // ---- Speaking ------------------------------------------------------------------
 
 function pack(session, chunks, seq, data) {
@@ -241,24 +276,26 @@ function kaiser(n, beta, i) {
 
 const filters = new Map();
 /** Passes the band only. Without it, every change of tone is an audible tick. */
-function bandFilter(sr) {
-  if (!filters.has(sr)) {
+function bandFilter(band, sr) {
+  const key = band + sr;
+  if (!filters.has(key)) {
     const n = 2 * Math.round(sr * 0.004) + 1;
-    const half = (Math.min(20_300, sr * 0.475) - (LOW - 350)) / 2;
-    const mid = LOW - 350 + half;
-    filters.set(sr, Float32Array.from({ length: n }, (_, i) => {
+    const { low, high } = BANDS[band];
+    const half = (Math.min(high, sr * 0.475) - low) / 2;
+    const mid = low + half;
+    filters.set(key, Float32Array.from({ length: n }, (_, i) => {
       const t = (i - (n - 1) / 2) / sr;
       const sinc = t ? Math.sin(2 * Math.PI * half * t) / (Math.PI * t) : 2 * half;
       return 2 * sinc * Math.cos(2 * Math.PI * mid * t) * kaiser(n, 8, i) / sr;
     }));
   }
-  return filters.get(sr);
+  return filters.get(key);
 }
 
 /** The sound of frame `seq`, one sample a value, within -1 to 1. */
 export function frame(message, seq, rate, sr) {
-  const bits = encode(pack(message.session, message.chunks.length, seq, dataFor(message, seq)), rate.coded);
-  const h = bandFilter(sr);
+  const bits = toBits(pack(message.session, message.chunks.length, seq, dataFor(message, seq)), rate);
+  const h = bandFilter(rate.band, sr);
   const lead = (h.length - 1) / 2;
   const x = new Float32Array(Math.ceil(rate.time * sr) + 2 * lead);
   const span = rate.high - rate.low;
@@ -319,18 +356,34 @@ export function frame(message, seq, rate, sr) {
   return out.map((v) => v * 0.95 / peak);
 }
 
+/** Three rising bell notes, so people come to know a message is on its way. */
+export function chime(sr) {
+  const notes = [1319, 1976, 2637]; // E, B, E
+  const out = new Float32Array(Math.round(0.75 * sr));
+  notes.forEach((hz, n) => {
+    const from = Math.round(n * 0.13 * sr);
+    for (let i = from; i < out.length; i++) {
+      const t = (i - from) / sr;
+      const end = Math.min(1, (out.length - i) / sr / 0.05);
+      out[i] += 0.3 * Math.min(1, t / 0.004) * Math.exp(-t * 9) * end * (Math.sin(2 * Math.PI * hz * t) + 0.25 * Math.sin(4 * Math.PI * hz * t) * Math.exp(-t * 12));
+    }
+  });
+  return out;
+}
+
 // ---- Listening -----------------------------------------------------------------
 
-/** Moves the band down to zero and drops the samples no longer needed. */
+/** Moves one band down to zero and drops the samples no longer needed. */
 export class Tuner {
-  constructor(sr) {
-    this.step = Math.round(sr / 6000);
+  constructor(sr, band) {
+    const { center, pass, speed } = BANDS[band];
+    this.step = Math.round(sr / speed);
     this.rate = sr / this.step;
     const n = 2 * Math.round(sr * 0.00135) + 1;
-    const cut = 2000 / sr;
+    const cut = pass / sr;
     this.re = new Float32Array(n);
     this.im = new Float32Array(n);
-    this.w = 2 * Math.PI * CENTER / sr;
+    this.w = 2 * Math.PI * center / sr;
     for (let i = 0; i < n; i++) {
       const t = i - (n - 1) / 2;
       const h = (t ? Math.sin(2 * Math.PI * cut * t) / (Math.PI * t) : 2 * cut) * kaiser(n, 9, i);
@@ -401,18 +454,19 @@ const bessel = (z) => (z < 2 ? z * z / (4 + z * z / 4) : z - 0.5 * Math.log(6.28
 
 /** Finds and reads frames in the output of a Tuner. */
 export class Listener {
-  constructor(rate) {
+  constructor(rate, band) {
     this.sr = rate;
+    this.center = BANDS[band].center;
     this.re = new Float32Array(1 << 18);
     this.im = new Float32Array(1 << 18);
     this.len = 0;
     this.searched = 0;
-    this.tracks = RATES.map((r) => {
+    this.tracks = RATES.filter((r) => r.band === band).map((r) => {
       const n = Math.round(r.sweep * rate);
       const re = new Float32Array(N);
       const im = new Float32Array(N);
-      const low = r.low - CENTER;
-      const high = r.high - CENTER;
+      const low = r.low - this.center;
+      const high = r.high - this.center;
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / rate;
         const turn = (high - low) * t * t / (2 * r.sweep);
@@ -503,7 +557,7 @@ export class Listener {
     const early = r.carriers ? 0.0007 : 0;
     const start = at / this.sr + r.sweep + r.gap + r.guard - early;
     for (let c = 0; c < r.count; c++) {
-      const w = 2 * Math.PI * (r.low + (c + shift) * r.space - CENTER) / this.sr;
+      const w = 2 * Math.PI * (r.low + (c + shift) * r.space - this.center) / this.sr;
       const cos = Float32Array.from({ length: n }, (_, i) => Math.cos(w * i));
       const sin = Float32Array.from({ length: n }, (_, i) => Math.sin(w * i));
       for (let s = 0; s < r.symbols; s++) {
@@ -541,13 +595,13 @@ export class Listener {
   }
 
   check(r, soft) {
-    const bytes = decode(soft, r.coded);
+    const bytes = fromBits(soft, r);
     const v = new DataView(bytes.buffer);
     const end = bytes.length - CRC;
     if ((v.getUint16(end) << 8 | bytes[end + 2]) !== crc24(bytes.subarray(0, end))) return null;
     const chunks = v.getUint16(2);
     if (!chunks || chunks > MAX_CHUNKS) return null;
-    return { rate: r.name, session: v.getUint16(0), chunks, seq: v.getUint16(4), data: bytes.slice(HEAD, end) };
+    return { rate: r.id, session: v.getUint16(0), chunks, seq: v.getUint16(4), data: bytes.slice(HEAD, end) };
   }
 
   /** Energy of every tone in every symbol, over that tone's own noise. */
@@ -606,8 +660,8 @@ export class Listener {
     const m = this.measure(r, at, 0);
     const n = r.count;
     const d = new Float32Array((r.symbols - 1) * n * 2);
-    // The tuner took CENTER away, which also turns each symbol against the last.
-    const known = 2 * Math.PI * CENTER * (r.use + r.guard);
+    // The tuner took the centre away, which also turns each symbol against the last.
+    const known = 2 * Math.PI * this.center * (r.use + r.guard);
     const kc = Math.cos(known);
     const ks = Math.sin(known);
     let a = 0;

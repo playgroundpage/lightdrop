@@ -15,14 +15,27 @@ export const ROOMS = {
   lost: { snr: -13, echo: 0.4, direct: -3, fall: 14, ppm: 60, move: 0, talk: 0.1 },
 };
 
+// The same for the band people hear: echo lasts longer there, and speech and
+// music share it. talk: 0.02 is about as loud as the message.
+export const LOUD = {
+  close: { snr: 30, echo: 0.4, direct: 12, fall: 3, ppm: 60, move: 0.03, talk: 0.002, heard: true },
+  table: { snr: 24, echo: 0.5, direct: 5, fall: 5, ppm: -80, move: 0, talk: 0.004, heard: true },
+  room: { snr: 14, echo: 0.5, direct: -2, fall: 6, ppm: 80, move: 0.05, talk: 0.006, heard: true },
+  walk: { snr: 8, echo: 0.5, direct: 0, fall: 6, ppm: 50, move: 0.5, talk: 0.01, heard: true },
+  hall: { snr: 4, echo: 0.8, direct: -6, fall: 8, ppm: 100, move: 0, talk: 0.01, heard: true },
+  party: { snr: 0, echo: 0.6, direct: -3, fall: 8, ppm: -60, move: 0.1, talk: 0.05, heard: true },
+  edge: { snr: -7, echo: 0.6, direct: -6, fall: 8, ppm: -60, move: 0.1, talk: 0.02, heard: true },
+};
+
 export function play(x, m, sr, seed = 1) {
   const r = rng(seed);
-  // Speaker and microphone: louder at 17.5 kHz than at 20.
+  // Speaker and microphone: weaker towards the top of the band.
+  const [from, to, bend, over] = m.heard ? [500, 9000, 1750, 4000] : [16_000, 21_500, 17_500, 2500];
   const n = 48;
   const taps = Float32Array.from({ length: 2 * n + 1 }, (_, i) => {
     const t = (i - n) / sr;
     let v = 0;
-    for (let f = 16_000; f < 21_500; f += 100) v += 10 ** (-m.fall * Math.max(0, f - 17_500) / 2500 / 20) * Math.cos(2 * Math.PI * f * t);
+    for (let f = from; f < to; f += 100) v += 10 ** (-m.fall * Math.max(0, f - bend) / over / 20) * Math.cos(2 * Math.PI * f * t);
     return v * (0.5 + 0.5 * Math.cos(Math.PI * (i - n) / (n + 1))) * 200 / sr;
   });
   const lead = Math.round(sr * 0.4);

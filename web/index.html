@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0A0D13" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#FAFAF9" media="(prefers-color-scheme: light)">
 <title>Lightdrop: send files by light</title>
-<meta name="description" content="Send files from a screen to a camera, or notes by light, silent sound or vibration. No server, no upload, no pairing.">
+<meta name="description" content="Send files from a screen to a camera, or notes by light, sound or vibration. No server, no upload, no pairing.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -74,9 +74,10 @@
     </dl>
     <dl class="facts" id="facts-sound" hidden>
       <div><dt>Path</dt><dd>Speaker to microphone, through the air. No server, account or upload.</dd></div>
-      <div><dt>Pitch</dt><dd>17.5 to 20 kHz. Most adults hear nothing. Children, some young adults and pets may.</dd></div>
+      <div><dt>Audible</dt><dd>A chime, then chirps. People nearby know a message is on its way, and speakers and microphones work best here.</dd></div>
+      <div><dt>Silent</dt><dd>17.5 to 20 kHz. Most adults hear nothing. Children, some young adults and pets may.</dd></div>
       <div><dt>Good for</dt><dd>Text, links, keys and small files. For anything larger, use the camera.</dd></div>
-      <div><dt>Speed</dt><dd>Far, 3 bytes a second. Room, 14. Near, 190.</dd></div>
+      <div><dt>Speed</dt><dd>Audible: 4 bytes a second for Far, 26 for Room, 335 for Near. Silent: 3, 14 and 187.</dd></div>
       <div><dt>Devices</dt><dd>Any phone or laptop with a speaker to send, and a microphone to receive.</dd></div>
       <div><dt>Lock</dt><dd>Optional passphrase, AES-256. Sound spreads, so any microphone in range can record an unlocked note.</dd></div>
       <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
@@ -153,6 +154,11 @@
     </div>
     <input type="file" id="out-pick" hidden>
     <button class="btn plain" id="out-file">Send a small file instead</button>
+    <fieldset class="field" id="out-kind">
+      <legend>Pitch</legend>
+      <div class="seg" id="out-kinds"></div>
+      <p class="soft" id="out-kind-note" aria-live="polite"></p>
+    </fieldset>
     <fieldset class="field">
       <legend id="out-legend">Speed</legend>
       <div class="seg" id="out-rates"></div>

@@ -1,5 +1,5 @@
 // Plays a message on this device's speaker.
-import { MIN_RATE } from './tone.js';
+import { BANDS, chime } from './tone.js';
 
 const AHEAD = 4; // seconds of sound kept ready
 
@@ -11,9 +11,9 @@ export class Speaker {
     if (navigator.audioSession) navigator.audioSession.type = 'playback';
     this.audio = new AudioContext();
     this.audio.resume();
-    if (this.audio.sampleRate < MIN_RATE) {
+    if (this.audio.sampleRate < BANDS[rate.band].least) {
       this.stop();
-      throw new Error('The sound output cannot play tones this high. Disconnect Bluetooth headphones or speakers, then try again.');
+      throw new Error('The sound output cannot play tones this high. Disconnect Bluetooth headphones or speakers, or choose Audible.');
     }
     this.gain = this.audio.createGain();
     this.gain.connect(this.audio.destination);
@@ -31,18 +31,23 @@ export class Speaker {
       let next = 0;
       let seq = 0;
       let busy = true;
-      worker.onerror = () => reject(new Error('The sound could not be made. Reload the page and try again.'));
-      worker.onmessage = ({ data }) => {
-        busy = false;
-        const buffer = audio.createBuffer(1, data.sound.length, audio.sampleRate);
-        buffer.copyToChannel(data.sound, 0);
+      /** Lines up a sound after the last one. Returns when it starts. */
+      const add = (sound) => {
+        const buffer = audio.createBuffer(1, sound.length, audio.sampleRate);
+        buffer.copyToChannel(sound, 0);
         const source = audio.createBufferSource();
         source.buffer = buffer;
         source.connect(this.gain);
-        next = Math.max(next, audio.currentTime + 0.1);
-        source.start(next);
-        queue.push({ at: next, seq: data.seq, of: data.chunks });
-        next += buffer.duration;
+        const at = Math.max(next, audio.currentTime + 0.1);
+        source.start(at);
+        next = at + buffer.duration;
+        return at;
+      };
+      worker.onerror = () => reject(new Error('The sound could not be made. Reload the page and try again.'));
+      worker.onmessage = ({ data }) => {
+        busy = false;
+        if (!next && rate.band === 'heard') add(chime(audio.sampleRate));
+        queue.push({ at: add(data.sound), seq: data.seq, of: data.chunks });
         more();
       };
       const more = () => {
@@ -55,7 +60,7 @@ export class Speaker {
         worker.postMessage({ seq });
         seq = (seq + 1) % 65_536;
       };
-      worker.postMessage({ bytes, rate: rate.name, sampleRate: audio.sampleRate, seq: seq++ });
+      worker.postMessage({ bytes, rate: rate.id, sampleRate: audio.sampleRate, seq: seq++ });
       this.tick = setInterval(more, 100);
     });
   }

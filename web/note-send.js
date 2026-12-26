@@ -35,7 +35,12 @@ const links = {
   sound: {
     title: 'Send by sound',
     lockable: true,
-    rates: tone.RATES,
+    kinds: [
+      { name: 'Audible', band: 'heard', note: 'Opens with a short chime, so people nearby know a message is coming. Faster, and works on more devices.' },
+      { name: 'Silent', band: 'silent', note: 'Too high for most adults to hear. Slower. Children and pets may notice it.' },
+    ],
+    kind: 0,
+    get rates() { return tone.RATES.filter((r) => r.band === this.kinds[this.kind].band); },
     picked: 0,
     notes: [
       'Longest reach, and the best at coping with echo and noise.',
@@ -45,8 +50,8 @@ const links = {
     most: (r) => tone.MAX_CHUNKS * r.chunk - 5,
     seconds: (n, r) => tone.chunksFor(n, r) * r.time,
     action: 'Start sending',
-    tip: 'Turn the media volume to full and use this device’s own speaker, not headphones.',
-    going: 'Keep the volume at full and the speaker uncovered.',
+    tip: 'Turn the media volume up, to full for Silent, and take headphones off.',
+    going: 'Keep the speaker uncovered.',
     bigger: (i) => (i < 2 ? 'Choose Near, or use the camera.' : 'Use the camera.'),
     open: (r) => new Speaker(r),
     unable: () => '',
@@ -111,6 +116,9 @@ export function enterNoteSend(name) {
   $('out-tip').textContent = link.tip;
   $('out-lockable').hidden = !link.lockable;
   $('out-fault').hidden = true;
+  $('out-kind').hidden = !link.kinds;
+  $('out-kinds').replaceChildren();
+  if (link.kinds) segments($('out-kinds'), 'kind', link.kinds.map((k) => k.name), link.kind, (i) => { link.kind = i; describe(); });
   $('out-rates').replaceChildren();
   segments($('out-rates'), 'rate', link.rates.map((r) => r.name), link.picked, (i) => { link.picked = i; describe(); });
   describe();
@@ -142,6 +150,7 @@ function describe() {
     : packed === null ? `${name}${size(file?.size ?? 0)}. Too big. Use the camera.`
     : `${name}${size(n)} to send.${fits ? '' : ` The most is ${size(most)}. ${link.bigger(link.picked)}`}`;
   const once = fits ? ` About ${time(link.seconds(n, rate))} for this.` : '';
+  $('out-kind-note').textContent = link.kinds?.[link.kind].note ?? '';
   $('out-note').textContent = link.notes[link.picked] + once;
   $('out-start').disabled = !fits;
 }

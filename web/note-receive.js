@@ -1,7 +1,7 @@
 // The Receive page for light, sound and vibration.
 import { WrongPhrase } from './container.js';
 import { isLocked, unlock, unwrap } from './note.js';
-import { MIN_RATE } from './tone.js';
+import { BANDS } from './tone.js';
 import { $, copyFrom, download, size, stayAwake, time } from './ui.js';
 
 const links = {
@@ -44,11 +44,12 @@ const links = {
     waiting: 'Listening',
     patience: 20,
     lead: 'Start listening, then start the sender. Point its speaker this way. Distance depends on the devices and the room.',
-    first: 'Waiting for a sender. The first part takes up to 15 seconds.',
+    first: 'Waiting for a sender, audible or silent. The first part takes up to 15 seconds.',
+    caught: 'Someone is sending. Reading the first part.',
     going: 'Keep the sender’s speaker pointing this way.',
     lost: 'No part for a while. Move closer, or clear the way between the devices.',
-    weak: 'A sender is in range but not clear enough. Move closer, or choose Far on the sender.',
-    none: 'No sender heard yet. Move closer, turn its media volume to full, and disconnect any headphones.',
+    weak: 'A sender is in range but not clear enough. Move closer, or choose Audible and Far on the sender.',
+    none: 'No sender heard yet. Move closer, turn its media volume up, and disconnect any headphones.',
   },
 };
 
@@ -108,7 +109,7 @@ async function start() {
       NotAllowedError: `The ${it} is blocked. Allow it for this site in your browser’s settings, then try again.`,
       NotFoundError: `No ${it} found on this device.`,
       NotReadableError: `The ${it} is busy. Close other apps that use it, then try again.`,
-      Deaf: 'This microphone cannot hear tones this high. Disconnect any Bluetooth headset, then try again.',
+      Deaf: 'This microphone’s sound is too poor to read. Disconnect any Bluetooth headset, then try again.',
     }[e.name] ?? `The ${it} did not start. ${e.message}`);
   }
 }
@@ -131,7 +132,7 @@ async function listen(me) {
   me.stream = await getMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   if (run !== me) return;
   const range = Math.min(me.audio.sampleRate, me.stream.getAudioTracks()[0].getSettings().sampleRate ?? Infinity);
-  if (link === links.sound && range < MIN_RATE) throw new DOMException('', 'Deaf');
+  if (link === links.sound && range < BANDS.heard.least) throw new DOMException('', 'Deaf');
   await me.audio.audioWorklet.addModule(new URL(`./${link.files}-worklet.js`, import.meta.url));
   await me.audio.resume();
   if (run !== me) return;

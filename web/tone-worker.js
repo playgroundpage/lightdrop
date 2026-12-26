@@ -1,17 +1,17 @@
-// Looks for frames in the sound and rebuilds the message.
+// Looks for frames in both bands and rebuilds the message.
 import { Assembler, Listener, RATES } from './tone.js';
 
 self.onmessage = ({ data: port }) => {
   const whole = new Assembler();
-  let listener;
+  const listeners = {};
   let n = 0;
-  port.onmessage = ({ data: { rate, pairs } }) => {
-    listener ??= new Listener(rate);
-    for (const f of listener.push(pairs)) {
+  port.onmessage = ({ data: { band, rate, pairs } }) => {
+    listeners[band] ??= new Listener(rate, band);
+    for (const f of listeners[band].push(pairs)) {
       const bytes = whole.add(f);
-      const { time } = RATES.find((r) => r.name === f.rate);
+      const { time } = RATES.find((r) => r.id === f.rate);
       postMessage({ have: whole.have, chunks: whole.chunks, left: (whole.chunks - whole.have) * time, bytes });
     }
-    if (++n % 2 === 0) postMessage({ level: listener.level });
+    if (++n % 4 === 0) postMessage({ level: Math.max(...Object.values(listeners).map((l) => l.level)) });
   };
 };

@@ -39,15 +39,19 @@ lights.
 
 ### By sound
 
-Choose **Sound** to send text or a small file from a speaker to a microphone, at
-17.5 to 20 kHz. Most adults hear nothing; children, some young adults and pets may.
-Turn the sender's media volume to full and use its own speaker.
+Choose **Sound** to send text or a small file from a speaker to a microphone. The
+receiver listens for both kinds at once.
 
-| Setting | Bytes a second | Most | Use |
+- **Audible** (1.7 to 5.8 kHz) opens with a short chime, so people nearby know a
+  message is on its way. Speakers and microphones work best here.
+- **Silent** (17.5 to 20 kHz) is too high for most adults. Children, some young
+  adults and pets may hear it. Turn the media volume to full.
+
+| Setting | Audible | Silent | Use |
 |---|---|---|---|
-| Far | 3 | 24 KB | Longest reach. Read reliably in simulation with the sound at a fifth of the hiss, in heavy echo |
-| Room | 14 | 48 KB | A few steps apart in a quiet room |
-| Near | 190 | 128 KB | Side by side. Weak against echo |
+| Far | 4 bytes/s, 24 KB at most | 3 bytes/s, 24 KB | Longest reach. In simulation it read with the sound at a fifth of the noise, in heavy echo |
+| Room | 26 bytes/s, 48 KB | 14 bytes/s, 48 KB | A few steps apart |
+| Near | 335 bytes/s, 256 KB | 187 bytes/s, 128 KB | Side by side. Weak against echo |
 
 These figures come from simulated rooms. Reach on real devices depends on their
 speaker and microphone, and has not been measured. Sound spreads, so any
@@ -123,10 +127,10 @@ colours and smears one into the next, much like the pattern reader. It uses the
 sound mode's convolutional code, thinned to rate 3/4, and its chunks.
 
 The sound mode (`web/tone.js`) opens each frame with a sweep, found by matched
-filter. Far and Room then send one or two tones at a time from a grid, and only
+filter. Far and Room then send one to four tones at a time from a grid, and only
 which is loudest matters, so echo and movement do little harm. The receiver counts
 the last tone's energy as expected echo and searches for the pitch shift of a
-moving hand. Near sends 25 tones at once, two bits in each change of phase. All
+moving hand. Near sends 25 to 42 tones at once, two bits in each change of phase. All
 use a 256-state convolutional code, and frames past the last chunk are random
 combinations over GF(256), so any lost frame is replaced by any later one.
 

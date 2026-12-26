@@ -11,7 +11,7 @@
 // receiver learn how this camera shows each colour.
 
 import { crc16 } from './buzz.js';
-import { dataFor, decode, encode, order, split as cut } from './tone.js';
+import { dataFor, fromBits, split as cut, thin, toBits } from './tone.js';
 
 export const MAX_CHUNKS = 100;
 const HEAD = 3;
@@ -28,8 +28,7 @@ export const RATES = [
 ];
 for (const r of RATES) {
   r.coded = 2 * ((HEAD + r.chunk + CRC) * 8 + 8);
-  // Of every six coded bits, four are sent.
-  r.kept = Array.from({ length: r.coded }, (_, i) => i).filter((i) => i % 6 !== 3 && i % 6 !== 4);
+  r.kept = thin(r.coded);
   const data = Math.ceil(r.kept.length / (r.axes * r.depth));
   r.plan = Array(SYNC).fill('sync');
   for (let n = 0; n < data;) {
@@ -57,11 +56,7 @@ export function frame(message, seq, rate) {
   f.set(dataFor(message, seq), HEAD);
   const c = crc16(f.subarray(0, -CRC));
   f.set([c >> 8, c & 255], f.length - CRC);
-  const all = encode(f, rate.coded);
-  const spread = order(rate.coded);
-  const mix = order(rate.kept.length);
-  const bits = new Uint8Array(rate.kept.length);
-  rate.kept.forEach((k, j) => { bits[mix[j]] = all[spread[k]]; });
+  const bits = toBits(f, rate);
   let b = 0;
   const value = () => {
     if (rate.depth === 1) return bits[b++] ?? 0;
@@ -363,11 +358,7 @@ export class Listener {
         if (r.depth > 1 && b < heard.length) heard[b++] = Math.abs(v) - 2 / 3 / noise[a];
       }
     }
-    const soft = new Float32Array(r.coded);
-    const spread = order(r.coded);
-    const mix = order(r.kept.length);
-    r.kept.forEach((k, j) => { soft[spread[k]] = heard[mix[j]]; });
-    const bytes = decode(soft, r.coded);
+    const bytes = fromBits(heard, r);
     const end = bytes.length - CRC;
     if ((bytes[end] << 8 | bytes[end + 1]) !== crc16(bytes.subarray(0, end))) return null;
     const [session, chunks, seq] = bytes;

@@ -1,9 +1,9 @@
 // Sends messages through simulated rooms and checks what arrives.
-// node tests/tone.mjs [frames per case] [room] [seed]
+// node tests/tone.mjs [frames per case] [room] [seed] [setting]
 import { spawn } from 'node:child_process';
 import os from 'node:os';
-import { Assembler, Listener, RATES, Tuner, dataFor, frame, split } from '../web/tone.js';
-import { ROOMS, play } from './room.mjs';
+import { Assembler, BANDS, Listener, RATES, Tuner, dataFor, frame, split } from '../web/tone.js';
+import { LOUD, ROOMS, play } from './room.mjs';
 import { rng } from './motor.mjs';
 
 const count = +(process.argv[2] ?? 4);
@@ -14,12 +14,12 @@ const check = (ok, what) => { if (!ok) { bad++; console.log('FAILED', what); } }
 const same = (a, b) => !!a && Buffer.compare(a, b) === 0;
 
 export function listen(sound, sr) {
-  const tuner = new Tuner(sr);
-  const listener = new Listener(tuner.rate);
+  // Both bands at once, as the page does.
+  const bands = Object.keys(BANDS).map((b) => { const tuner = new Tuner(sr, b); return { tuner, listener: new Listener(tuner.rate, b) }; });
   const out = [];
   const t = performance.now();
-  for (let i = 0; i < sound.length; i += 4800) out.push(...listener.push(tuner.push(sound.subarray(i, i + 4800))));
-  out.push(...listener.push(new Array(9000).fill(0)));
+  for (let i = 0; i < sound.length; i += 4800) for (const { tuner, listener } of bands) out.push(...listener.push(tuner.push(sound.subarray(i, i + 4800))));
+  for (const { listener } of bands) out.push(...listener.push(new Array(9000).fill(0)));
   out.load = (performance.now() - t) / (sound.length / sr * 1000);
   return out;
 }
@@ -55,13 +55,17 @@ if (!only) {
 
 // Which rooms each setting has to cope with, and the share of frames needed.
 const need = {
-  Far: { close: 0.9, table: 0.9, room: 0.9, walk: 0.9, hall: 0.9, edge: 0.6 },
-  Room: { close: 0.9, table: 0.9, room: 0.9, walk: 0.6 },
-  Near: { close: 0.9 },
+  'heard Far': { close: 0.9, table: 0.9, room: 0.9, walk: 0.9, hall: 0.9, party: 0.9, edge: 0.6 },
+  'heard Room': { close: 0.9, table: 0.9, room: 0.9, walk: 0.6 },
+  'heard Near': { close: 0.9, table: 0.6 },
+  'silent Far': { close: 0.9, table: 0.9, room: 0.9, walk: 0.9, hall: 0.9, edge: 0.6 },
+  'silent Room': { close: 0.9, table: 0.9, room: 0.9, walk: 0.6 },
+  'silent Near': { close: 0.9 },
 };
 function room(name) {
-  const m = ROOMS[name];
   for (const rate of RATES) {
+    const m = (rate.band === 'heard' ? LOUD : ROOMS)[name];
+    if (!m || (process.argv[5] && !rate.id.startsWith(process.argv[5]))) continue;
     const sr = name === 'table' ? 44_100 : 48_000;
     const msg = new TextEncoder().encode('The quick brown fox. '.repeat(400)).slice(0, count * rate.chunk - 5);
     const heard = listen(play(speak(msg, rate, count, sr), m, sr, seed), sr);
@@ -69,16 +73,16 @@ function room(name) {
     let text = null;
     for (const f of heard) text ??= whole.add(f);
     const share = heard.length / count;
-    console.log(`${rate.name.padEnd(5)} ${name.padEnd(6)} ${heard.length}/${count} frames, ${(rate.chunk / rate.time * share).toFixed(1)} B/s, cpu ${(heard.load * 100).toFixed(0)}%`);
-    if (need[rate.name][name]) check(share >= need[rate.name][name], `${rate.name} in ${name}`);
-    if (share === 1) check(same(text, msg), `message at ${rate.name} in ${name}`);
+    console.log(`${rate.id.padEnd(11)} ${name.padEnd(6)} ${heard.length}/${count} frames, ${(rate.chunk / rate.time * share).toFixed(1)} B/s, cpu ${(heard.load * 100).toFixed(0)}%`);
+    if (need[rate.id][name]) check(share >= need[rate.id][name], `${rate.id} in ${name}`);
+    if (share === 1) check(same(text, msg), `message at ${rate.id} in ${name}`);
   }
 }
 
 if (only) room(only);
 else {
   // Each room in its own process, as many at once as there are processors.
-  const names = Object.keys(ROOMS);
+  const names = Object.keys({ ...ROOMS, ...LOUD });
   await Promise.all(Array.from({ length: os.cpus().length }, async () => {
     for (let name; (name = names.shift());) {
       const p = spawn(process.execPath, [import.meta.filename, count, name, seed], { stdio: 'inherit' });
@@ -89,7 +93,7 @@ else {
 
 if (!only) {
   // Nothing may leak where people hear it.
-  for (const rate of RATES) {
+  for (const rate of RATES.filter((r) => r.band === 'silent')) {
     const x = speak(new Uint8Array(20), rate, 1, 48_000);
     let low = 0;
     let all = 0;
@@ -102,8 +106,8 @@ if (!only) {
       if (f < 16_500) low += a * a + b * b;
     }
     const db = 10 * Math.log10(low / all);
-    console.log(`${rate.name.padEnd(5)} below 16.5 kHz: ${db.toFixed(0)} dB`);
-    check(db < -55, `${rate.name} stays inaudible`);
+    console.log(`${rate.id.padEnd(11)} below 16.5 kHz: ${db.toFixed(0)} dB`);
+    check(db < -55, `${rate.id} stays inaudible`);
   }
   // Silence and hiss must not turn into messages.
   const r = rng(9);

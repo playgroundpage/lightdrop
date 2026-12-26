@@ -1,6 +1,6 @@
 // Keeps a copy of the app so it opens without a connection. The network copy
 // wins when there is one, so updates arrive on the next visit.
-const CACHE = 'lightdrop-4';
+const CACHE = 'lightdrop-5';
 const FILES = ['./', 'app.js', 'ui.js', 'send.js', 'receive.js', 'container.js', 'codec.js',
   'tx-worker.js', 'rx-worker.js', 'build-worker.js', 'buzz.js', 'buzz-out.js',
   'buzz-worker.js', 'buzz-worklet.js', 'glow.js', 'glow-out.js', 'glow-worker.js',

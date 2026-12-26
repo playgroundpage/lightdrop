@@ -3,7 +3,7 @@
 // checks what arrives.
 //
 // node tests/note-e2e.mjs [--link light|sound|vibration] [--scene desk] [--room room] [--motor modern]
-//                         [--rate 0|1|2] [--text "..."] [--file] [--lock]
+//                         [--rate 0|1|2] [--text "..."] [--file] [--lock] [--silent]
 //                         [--spare seconds] [--site url] [--shots dir]
 import { createServer } from 'node:http';
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { MOTORS, hear } from './motor.mjs';
 import { H, SCENES, W, film } from './camera.mjs';
-import { ROOMS, play } from './room.mjs';
+import { LOUD, ROOMS, play } from './room.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; };
@@ -21,6 +21,7 @@ const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'lightdr
 const shots = arg('shots', '');
 const link = arg('link', 'sound');
 const locked = process.argv.includes('--lock');
+const silent = process.argv.includes('--silent');
 const spare = +arg('spare', 14);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const server = createServer((q, r) => {
@@ -64,6 +65,7 @@ if (shots) await page.screenshot({ path: `${shots}/${link}-home.png` });
 await page.tap('#go-send');
 if (asFile) await page.setInputFiles('#out-pick', { name: 'key.txt', mimeType: 'text/plain', buffer: Buffer.from(text) });
 else await page.fill('#out-text', text);
+if (silent) await page.locator('#out-kinds input').nth(1).check({ force: true });
 await page.locator('#out-rates input').nth(+arg('rate', 2)).check({ force: true });
 let phrase = '';
 if (locked) { await page.check('#out-lock'); phrase = await page.inputValue('#out-phrase'); }
@@ -121,7 +123,7 @@ if (link === 'light') {
   const parts = sounds.map((s) => { const b = Buffer.from(s.data, 'base64'); return [Math.round((s.at - sounds[0].at) * sr), new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))]; });
   const x = new Float32Array(Math.max(...parts.map(([at, d]) => at + d.length)));
   for (const [at, d] of parts) x.set(d, at);
-  pcm = play(x, ROOMS[arg('room', 'room')], sr, 2);
+  pcm = play(x, (silent ? ROOMS : LOUD)[arg('room', 'room')], sr, 2);
   const top = pcm.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   pcm = pcm.map((v) => v * 0.8 / top);
 } else {

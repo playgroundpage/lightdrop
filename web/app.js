@@ -33,8 +33,8 @@ const modes = {
     receive: ['#light-receive', 'Point this device’s camera at the light'],
   },
   sound: {
-    title: 'Send by silent sound',
-    lead: 'One device plays a sound too high for most people to hear. Another picks it up with its microphone. They do not need to touch or see each other.',
+    title: 'Send by sound',
+    lead: 'One device plays the message as sound, out loud or too high to hear. Another picks it up with its microphone.',
     send: ['#sound-send', 'Type text or choose a small file, and play it from this device'],
     receive: ['#sound-receive', 'Listen for a device that is sending'],
   },
