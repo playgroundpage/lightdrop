@@ -1,4 +1,4 @@
-// The Receive page for vibration and sound.
+// The Receive page for light, sound and vibration.
 import { WrongPhrase } from './container.js';
 import { isLocked, unlock, unwrap } from './note.js';
 import { MIN_RATE } from './tone.js';
@@ -8,6 +8,11 @@ const links = {
   vibration: {
     title: 'Receive by vibration',
     files: 'buzz',
+    action: 'Start listening',
+    uses: 'Uses the microphone. The sound stays on this device.',
+    device: 'microphone',
+    waiting: 'Listening',
+    patience: 20,
     lead: 'Press the sending phone flat against this device. On a laptop, rest it beside the keyboard.',
     first: 'Press the buzzing phone flat against this device. The first part takes up to 15 seconds.',
     going: 'Keep the devices pressed together.',
@@ -15,9 +20,29 @@ const links = {
     weak: 'A buzz is coming through but is not clear enough. Choose Slow on the sender, or move somewhere quieter.',
     none: 'No buzz felt yet. Take off any cases, press the devices together, and check that the sender is not in silent mode.',
   },
+  light: {
+    title: 'Receive by light',
+    lead: 'Point the camera at the glowing screen or flashlight. It does not need to be sharp or fill the view.',
+    action: 'Start looking',
+    uses: 'Uses the camera. The picture stays on this device.',
+    device: 'camera',
+    waiting: 'Looking',
+    patience: 60,
+    first: 'Keep the light in view. The first part takes about 20 seconds from a screen, 45 from a flashlight.',
+    caught: 'Light found, reading the first part. Hold still.',
+    going: 'Keep the light in view.',
+    lost: 'No part for a while. Bring the light back into view and hold still.',
+    weak: 'A signal is there but not clear enough. Move closer, or choose Screen on the sender.',
+    none: 'No signal found yet. Move closer, turn the sender’s brightness up, and keep other moving things out of view.',
+  },
   sound: {
     title: 'Receive by sound',
     files: 'tone',
+    action: 'Start listening',
+    uses: 'Uses the microphone. The sound stays on this device.',
+    device: 'microphone',
+    waiting: 'Listening',
+    patience: 20,
     lead: 'Start listening, then start the sender. Point its speaker this way. Distance depends on the devices and the room.',
     first: 'Waiting for a sender. The first part takes up to 15 seconds.',
     going: 'Keep the sender’s speaker pointing this way.',
@@ -31,10 +56,12 @@ let link = links.sound;
 let run = null;
 let got = null;
 let sealed = null;
+let facing = 'environment';
 
 export function initNoteReceive() {
   $('in-start').onclick = $('in-again').onclick = start;
   $('in-stop').onclick = leaveNoteReceive;
+  $('in-flip').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; start(); };
   $('in-take').onclick = () => {
     if (typeof got === 'string') copyFrom($('in-take'), got);
     else download(got);
@@ -46,6 +73,8 @@ export function enterNoteReceive(name) {
   link = links[name];
   $('in-title').textContent = link.title;
   $('in-lead').textContent = link.lead;
+  $('in-start').textContent = link.action;
+  $('in-uses').textContent = link.uses;
   $('in-fault').hidden = true;
 }
 
@@ -60,52 +89,108 @@ async function start() {
   $('in-bar').style.width = '0';
   $('in-parts').textContent = '–';
   show('live');
-  say('Starting the microphone', '');
+  $('in-camera').hidden = $('in-flip').hidden = link !== links.light;
+  meter(0);
+  say(`Starting the ${link.device}`, '');
   try {
-    // Made here, inside the tap, because phones keep it silent otherwise.
-    me.audio = new AudioContext();
-    if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotFoundError');
-    // Call clean-up would treat the buzz as noise and remove it.
-    me.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
+    if (link === links.light) await watch(me);
+    else await listen(me);
     if (run !== me) return close(me);
-    const range = Math.min(me.audio.sampleRate, me.stream.getAudioTracks()[0].getSettings().sampleRate ?? Infinity);
-    if (link === links.sound && range < MIN_RATE) {
-      return fail('This microphone cannot hear tones this high. Disconnect any Bluetooth headset, then try again.');
-    }
-    await me.audio.audioWorklet.addModule(new URL(`./${link.files}-worklet.js`, import.meta.url));
-    await me.audio.resume();
-    if (run !== me) return close(me);
-    const node = new AudioWorkletNode(me.audio, 'listen', { channelCount: 1, channelCountMode: 'explicit' });
-    const pipe = new MessageChannel();
-    me.worker = new Worker(new URL(`./${link.files}-worker.js`, import.meta.url), { type: 'module' });
-    me.worker.onmessage = ({ data }) => { if (run === me) heard(me, data); };
-    me.worker.onerror = () => { if (run === me) fail('The listener stopped. Reload the page and try again.'); };
-    node.port.postMessage(pipe.port1, [pipe.port1]);
-    me.worker.postMessage(pipe.port2, [pipe.port2]);
-    me.audio.createMediaStreamSource(me.stream).connect(node);
-    // Some browsers only run a node that leads to the output. This one is silent.
-    node.connect(me.audio.destination);
-    me.stream.getAudioTracks()[0].onended = () => { if (run === me) fail('The microphone stopped. Another app may be using it.'); };
+    me.stream.getTracks()[0].onended = () => { if (run === me) fail(`The ${link.device} stopped. Another app may be using it.`); };
     me.since = performance.now();
     stayAwake(true);
     me.tick = setInterval(() => advise(me), 500);
     advise(me);
   } catch (e) {
-    if (run !== me) return;
+    if (run !== me) return close(me);
+    const it = link.device;
     fail({
-      NotAllowedError: 'The microphone is blocked. Allow it for this site in your browser’s settings, then try again.',
-      NotFoundError: 'No microphone found on this device.',
-      NotReadableError: 'The microphone is busy. Close other apps that use it, then try again.',
-    }[e.name] ?? `The microphone did not start. ${e.message}`);
+      NotAllowedError: `The ${it} is blocked. Allow it for this site in your browser’s settings, then try again.`,
+      NotFoundError: `No ${it} found on this device.`,
+      NotReadableError: `The ${it} is busy. Close other apps that use it, then try again.`,
+      Deaf: 'This microphone cannot hear tones this high. Disconnect any Bluetooth headset, then try again.',
+    }[e.name] ?? `The ${it} did not start. ${e.message}`);
   }
+}
+
+function getMedia(what) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotFoundError');
+  return navigator.mediaDevices.getUserMedia(what);
+}
+
+function reader(me, file) {
+  me.worker = new Worker(new URL(file, import.meta.url), { type: 'module' });
+  me.worker.onmessage = ({ data }) => { if (run === me) heard(me, data); };
+  me.worker.onerror = () => { if (run === me) fail('The reader stopped. Reload the page and try again.'); };
+}
+
+async function listen(me) {
+  // Made here, inside the tap, because phones keep it silent otherwise.
+  me.audio = new AudioContext();
+  // Call clean-up would treat the signal as noise and remove it.
+  me.stream = await getMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  if (run !== me) return;
+  const range = Math.min(me.audio.sampleRate, me.stream.getAudioTracks()[0].getSettings().sampleRate ?? Infinity);
+  if (link === links.sound && range < MIN_RATE) throw new DOMException('', 'Deaf');
+  await me.audio.audioWorklet.addModule(new URL(`./${link.files}-worklet.js`, import.meta.url));
+  await me.audio.resume();
+  if (run !== me) return;
+  const node = new AudioWorkletNode(me.audio, 'listen', { channelCount: 1, channelCountMode: 'explicit' });
+  const pipe = new MessageChannel();
+  reader(me, `./${link.files}-worker.js`);
+  node.port.postMessage(pipe.port1, [pipe.port1]);
+  me.worker.postMessage(pipe.port2, [pipe.port2]);
+  me.audio.createMediaStreamSource(me.stream).connect(node);
+  // Some browsers only run a node that leads to the output. This one is silent.
+  node.connect(me.audio.destination);
+}
+
+async function watch(me) {
+  me.stream = await getMedia({
+    video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+  });
+  if (run !== me) return;
+  const video = $('in-view');
+  const front = me.stream.getVideoTracks()[0].getSettings().facingMode === 'user';
+  $('in-camera').classList.toggle('mirror', front);
+  $('in-spot').hidden = true;
+  video.srcObject = me.stream;
+  await video.play();
+  if (run !== me) return;
+  reader(me, './glow-worker.js');
+  me.ahead = 0; // pictures the reader has not answered yet
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let clock = null;
+  const next = (now, info) => {
+    if (run !== me) return;
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(next);
+    else requestAnimationFrame(next);
+    if (!video.videoWidth || me.ahead > 3) return;
+    // The camera's own clock is steadier than the time the page gets the picture.
+    // Pick one at the start and stay with it, because they differ.
+    clock ??= info?.captureTime !== undefined ? 'captureTime' : info?.mediaTime ? 'mediaTime' : 'now';
+    const t = clock === 'captureTime' ? info.captureTime / 1000 : clock === 'mediaTime' ? info.mediaTime : (now ?? performance.now()) / 1000;
+    if (!Number.isFinite(t) || t === me.last) return;
+    me.last = t;
+    const k = 320 / Math.max(video.videoWidth, video.videoHeight);
+    const w = Math.round(video.videoWidth * k);
+    const h = Math.round(video.videoHeight * k);
+    if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+    ctx.drawImage(video, 0, 0, w, h);
+    const px = ctx.getImageData(0, 0, w, h).data.buffer;
+    me.ahead++;
+    me.worker.postMessage({ t, px, w, h }, [px]);
+  };
+  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(next);
+  else next();
 }
 
 function close(me) {
   clearInterval(me.tick);
   me.stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
   me.worker?.terminate();
+  $('in-view').srcObject = null;
   if (me.audio && me.audio.state !== 'closed') me.audio.close();
 }
 
@@ -132,12 +217,21 @@ function say(title, note) {
   if ($('in-hint').textContent !== note) $('in-hint').textContent = note;
 }
 
+function meter(level) {
+  const n = Math.round(level * 100);
+  $('in-level').setAttribute('aria-valuenow', n);
+  $('in-level').firstElementChild.style.width = `${n}%`;
+}
+
 function heard(me, m) {
   if (m.level !== undefined) {
     me.level = m.level;
-    const n = Math.round(m.level * 100);
-    $('in-level').setAttribute('aria-valuenow', n);
-    $('in-level').firstElementChild.style.width = `${n}%`;
+    meter(m.level);
+    if (m.spot !== undefined) {
+      me.ahead--;
+      $('in-spot').hidden = !m.spot;
+      if (m.spot) Object.assign($('in-spot').style, { left: `${m.spot[0] * 100}%`, top: `${m.spot[1] * 100}%` });
+    }
     return;
   }
   const now = performance.now();
@@ -153,9 +247,9 @@ function heard(me, m) {
 function advise(me) {
   const quiet = (performance.now() - me.since) / 1000;
   if (me.have) {
-    say('Reading', quiet > 25 ? link.lost : `${link.going} About ${time(me.left)} left.`);
+    say('Reading', quiet > link.patience + 5 ? link.lost : `${link.going} About ${time(me.left)} left.`);
   } else {
-    say('Listening', quiet < 20 ? link.first : me.level > 0.25 ? link.weak : link.none);
+    say(link.waiting, quiet < link.patience ? (link.caught && me.level > 0.25 ? link.caught : link.first) : me.level > 0.25 ? link.weak : link.none);
   }
 }
 

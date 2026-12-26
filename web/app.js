@@ -7,10 +7,13 @@ import { $ } from './ui.js';
 const pages = ['home', 'send', 'done', 'out', 'in'];
 const routes = {
   '': { page: 'home' },
+  light: { page: 'home' },
   sound: { page: 'home' },
   vibration: { page: 'home' },
   send: { page: 'send', crumb: 'Send' },
   receive: { crumb: 'Receive' },
+  'light-send': { page: 'out', link: 'light', crumb: 'Send by light' },
+  'light-receive': { page: 'in', link: 'light', crumb: 'Receive by light' },
   'sound-send': { page: 'out', link: 'sound', crumb: 'Send by sound' },
   'sound-receive': { page: 'in', link: 'sound', crumb: 'Receive by sound' },
   'vibration-send': { page: 'out', link: 'vibration', crumb: 'Send by vibration' },
@@ -18,10 +21,16 @@ const routes = {
 };
 const modes = {
   camera: {
-    title: 'Send files by light',
+    title: 'Send files by camera',
     lead: 'One screen shows a moving pattern. The other device’s camera reads it and rebuilds the files.',
     send: ['#send', 'Choose files and show the pattern on this screen'],
     receive: ['#receive', 'Point this device’s camera at the pattern'],
+  },
+  light: {
+    title: 'Send a note by light',
+    lead: 'One device glows in changing colours, or blinks its flashlight. Another watches through its camera, with no aiming or focus.',
+    send: ['#light-send', 'Type a short text and shine it from this device'],
+    receive: ['#light-receive', 'Point this device’s camera at the light'],
   },
   sound: {
     title: 'Send by silent sound',

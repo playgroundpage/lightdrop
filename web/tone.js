@@ -160,7 +160,7 @@ const OUT = Uint8Array.from({ length: 512 }, (_, s) => {
 
 const orders = new Map();
 /** Where each coded bit goes, so a burst of noise lands on bits far apart. */
-function order(n) {
+export function order(n) {
   if (!orders.has(n)) {
     const r = random(n);
     const o = Uint16Array.from({ length: n }, (_, i) => i);
@@ -172,7 +172,7 @@ function order(n) {
 
 const veil = (bytes) => { const r = random(bytes.length); return bytes.map((b) => b ^ (r() & 255)); };
 
-function encode(bytes, length) {
+export function encode(bytes, length) {
   const o = order(length);
   const out = new Uint8Array(length);
   let s = 0;
@@ -188,7 +188,7 @@ function encode(bytes, length) {
 }
 
 /** Viterbi. `soft` is positive where a bit looks like 0. */
-function decode(soft, coded) {
+export function decode(soft, coded) {
   const o = order(coded);
   const steps = coded / 2;
   let score = new Float32Array(256).fill(-1e9);

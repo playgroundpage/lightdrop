@@ -19,6 +19,24 @@ carries new information, so nothing has to be shown again in order.
 If reading is patchy, move closer, turn the screen brightness up, or lower the
 speed on the sender. The speed can change while a transfer runs.
 
+### By light
+
+Choose **Light** to send a short note from a glowing screen or a flashlight to a
+camera. Unlike the pattern it needs no aim or focus: the light can be small, out
+of focus or bounced off a wall.
+
+| Setting | Bytes a second | Most | Use |
+|---|---|---|---|
+| Flashlight | 0.5 | 2 KB | Longest reach. Needs a browser that lets pages switch it, such as Chrome on Android |
+| Screen | 1.2 | 2 KB | The usual choice |
+| Fast screen | 3.7 | 3.2 KB | A clear view of the screen |
+
+The speeds are what simulated cameras received; real reach has not been measured.
+The screen changes colour but not brightness (0.3% in the tests), and avoids
+saturated red, to stay under the flash limits of WCAG 2.3.1. **The flashlight does
+blink, up to four times a second.** Keep it away from anyone sensitive to flashing
+lights.
+
 ### By sound
 
 Choose **Sound** to send text or a small file from a speaker to a microphone, at
@@ -74,8 +92,8 @@ use a cable or a network. One transfer holds up to 350 MB.
   random salt. File names and types are encrypted too; the total size is not. A
   recording can be attacked offline, so use the generated passphrase (60 random
   bits) or a long one, and share it by another route.
-- **Sound.** The same encryption, with 33 bytes added, locks a note sent by
-  sound. An unlocked one can be read by any microphone in range.
+- **Light and sound.** The same encryption, with 33 bytes added, locks a note. An
+  unlocked one can be read by any camera or microphone in range.
 - **Checking.** For the camera, SHA-256 over the whole transfer is verified before anything can be
   saved. It catches errors. Only a locked transfer also proves who sent it, to
   someone who knows the passphrase.
@@ -97,6 +115,12 @@ use a cable or a network. One transfer holds up to 350 MB.
 5. **Equalise.** A linear filter, trained on known cells and then on data already
    decoded, undoes blur, colour mixing and white balance. It retrains on every
    frame, so it adapts to each camera and screen.
+
+The light mode (`web/glow.js`) puts data in red and blue, and green keeps the
+brightness level. The receiver follows the part of the picture that changes, undoes
+the camera's brightness curve, and learns from known symbols how this camera mixes
+colours and smears one into the next, much like the pattern reader. It uses the
+sound mode's convolutional code, thinned to rate 3/4, and its chunks.
 
 The sound mode (`web/tone.js`) opens each frame with a sweep, found by matched
 filter. Far and Room then send one or two tones at a time from a grid, and only
@@ -128,7 +152,9 @@ cargo test --release              # codec and simulated-camera tests
 node tests/large.mjs 100          # 100 MB with 20% loss
 node tests/buzz.mjs               # vibration over simulated motors
 node tests/tone.mjs               # sound in simulated rooms
+node tests/glow.mjs               # light past simulated cameras
 npm i --no-save playwright && node tests/e2e.mjs --camera poor --speed 1
+node tests/note-e2e.mjs --link light
 node tests/note-e2e.mjs --link sound      # sound through the real pages
 node tests/note-e2e.mjs --link vibration
 python3 -m http.server -d web     # cameras need https or localhost

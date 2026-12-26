@@ -185,6 +185,9 @@ small { display: block; font-size: var(--small); line-height: 18px; color: var(-
 #in-done .facts, .live .facts { margin-top: 32px; }
 #out-file { margin: 8px 0 0 -12px; }
 .live { margin-top: 32px; }
+.finder { position: relative; width: fit-content; margin: 0 0 16px; overflow: hidden; border-radius: 8px; background: #000; }
+.finder video { display: block; max-width: 100%; max-height: 40vh; }
+.finder i { position: absolute; width: 32px; height: 32px; margin: -16px 0 0 -16px; border: 2px solid #e9efff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
 .live .track { margin-top: 16px; }
 .live .facts div { align-items: center; }
 .live .facts .meter { display: block; width: 160px; height: 8px; border-radius: 2px; overflow: hidden; background: var(--edge); }

@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0A0D13" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#FAFAF9" media="(prefers-color-scheme: light)">
 <title>Lightdrop: send files by light</title>
-<meta name="description" content="Send files from a screen to a camera, or notes by silent sound or vibration. No server, no upload, no pairing.">
+<meta name="description" content="Send files from a screen to a camera, or notes by light, silent sound or vibration. No server, no upload, no pairing.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -38,6 +38,7 @@
 
   <nav class="seg modes" aria-label="Way to transfer">
     <a href="#" id="mode-camera">Camera</a>
+    <a href="#light" id="mode-light">Light</a>
     <a href="#sound" id="mode-sound">Sound</a>
     <a href="#vibration" id="mode-vibration">Vibration</a>
   </nav>
@@ -60,6 +61,15 @@
       <div><dt>Check</dt><dd>SHA-256 of the whole transfer, before anything can be saved.</dd></div>
       <div><dt>Lock</dt><dd>Optional passphrase, AES-256. Anyone who can film the screen can read an unlocked transfer.</dd></div>
       <div><dt>Speed</dt><dd>About 200 KB a second at the usual setting: 1 MB in 5 seconds, 10 MB in 50. Best below 50 MB.</dd></div>
+      <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
+    </dl>
+    <dl class="facts" id="facts-light" hidden>
+      <div><dt>Path</dt><dd>A glowing screen or flashlight to a camera. No server, account or upload.</dd></div>
+      <div><dt>Good for</dt><dd>A passphrase, a link or a short note, when the camera is too far away or too shaky for a pattern.</dd></div>
+      <div><dt>Speed</dt><dd>Fast screen, 3.7 bytes a second. Screen, 1.2. Flashlight, 0.5.</dd></div>
+      <div><dt>Sender</dt><dd>Any screen. The flashlight needs a phone whose browser lets pages switch it, such as Chrome on Android.</dd></div>
+      <div><dt>Flashing</dt><dd>The screen changes colour at a steady brightness, within the W3C limits for flashing. The flashlight blinks, up to four times a second.</dd></div>
+      <div><dt>Lock</dt><dd>Optional passphrase, AES-256. Anyone who can film the light can read an unlocked note.</dd></div>
       <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
     </dl>
     <dl class="facts" id="facts-sound" hidden>
@@ -131,7 +141,7 @@
   </aside>
 </section>
 
-<!-- Vibration and sound: send -->
+<!-- Light, sound and vibration: send -->
 <section class="page" id="out" hidden>
   <h1 id="out-title"></h1>
   <p class="lead" id="out-unable" hidden></p>
@@ -144,7 +154,7 @@
     <input type="file" id="out-pick" hidden>
     <button class="btn plain" id="out-file">Send a small file instead</button>
     <fieldset class="field">
-      <legend>Speed</legend>
+      <legend id="out-legend">Speed</legend>
       <div class="seg" id="out-rates"></div>
       <p class="soft" id="out-note" aria-live="polite"></p>
     </fieldset>
@@ -155,7 +165,7 @@
           <input type="text" id="out-phrase" class="text" aria-label="Passphrase" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" minlength="8">
           <button class="btn" id="out-copy">Copy</button>
         </div>
-        <p class="soft">Tell the receiver yourself. It is not part of the sound.</p>
+        <p class="soft">Tell the receiver yourself. It is not sent.</p>
       </div>
     </div>
     <p class="fault" id="out-fault" role="alert" hidden></p>
@@ -172,18 +182,19 @@
   </div>
 </section>
 
-<!-- Vibration and sound: receive -->
+<!-- Light, sound and vibration: receive -->
 <section class="page" id="in" hidden>
   <h1 id="in-title"></h1>
   <div id="in-ready">
     <p class="lead" id="in-lead"></p>
     <div class="actions">
-      <button class="btn main" id="in-start">Start listening</button>
-      <span class="soft">Uses the microphone. The sound stays on this device.</span>
+      <button class="btn main" id="in-start"></button>
+      <span class="soft" id="in-uses"></span>
     </div>
     <p class="fault" id="in-fault" role="alert" hidden></p>
   </div>
   <div class="live" id="in-live" hidden>
+    <div class="finder" id="in-camera" hidden><video id="in-view" playsinline muted></video><i id="in-spot" hidden></i></div>
     <p class="state" id="in-state" aria-live="polite"></p>
     <p class="soft" id="in-hint"></p>
     <div class="track"><i id="in-bar"></i></div>
@@ -191,7 +202,7 @@
       <div><dt>Signal</dt><dd><div class="meter" id="in-level" role="meter" aria-label="Signal strength" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></dd></div>
       <div><dt>Parts</dt><dd id="in-parts">–</dd></div>
     </dl>
-    <div class="actions"><button class="btn" id="in-stop">Stop</button></div>
+    <div class="actions"><button class="btn" id="in-stop">Stop</button><button class="btn plain" id="in-flip" hidden>Switch camera</button></div>
   </div>
   <form id="in-unlock" hidden>
     <p class="lead">This note is locked. Enter the passphrase the sender chose.</p>
@@ -249,6 +260,19 @@
 </section>
 
 </main>
+
+<!-- Light: glowing -->
+<section class="stage glow" id="glow" aria-label="Sending by light" hidden>
+  <div id="glow-face" role="img" aria-label="Changing colour for the other device’s camera"></div>
+  <div class="panel">
+    <div class="line">
+      <p class="state" id="glow-state" aria-live="polite"></p>
+      <p class="soft" id="glow-hint"></p>
+    </div>
+    <div class="track"><i id="glow-bar"></i></div>
+    <div class="controls"><button class="btn main" id="glow-stop">Stop</button></div>
+  </div>
+</section>
 
 <!-- Send: showing -->
 <section class="stage" id="show" aria-label="Sending" hidden>

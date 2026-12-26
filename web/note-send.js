@@ -1,7 +1,9 @@
-// The Send page for vibration and sound.
+// The Send page for light, sound and vibration.
 import * as buzz from './buzz.js';
+import * as glow from './glow.js';
 import * as tone from './tone.js';
 import { Buzzer } from './buzz-out.js';
+import { Lamp, Torch } from './glow-out.js';
 import { Speaker } from './tone-out.js';
 import { makePhrase } from './container.js';
 import { LOCK_SIZE, lock, wrap } from './note.js';
@@ -22,6 +24,7 @@ const links = {
     action: 'Start vibrating',
     tip: 'Silent mode blocks vibration. Turn it off first.',
     going: 'Keep the devices pressed together.',
+    bigger: () => 'Use the camera.',
     open: (r) => new Buzzer(r),
     // Desktop browsers accept vibrate() and do nothing, so ask for a phone as well.
     unable: () => ('vibrate' in navigator && /Android/.test(navigator.userAgent) ? ''
@@ -44,7 +47,28 @@ const links = {
     action: 'Start sending',
     tip: 'Turn the media volume to full and use this device’s own speaker, not headphones.',
     going: 'Keep the volume at full and the speaker uncovered.',
+    bigger: (i) => (i < 2 ? 'Choose Near, or use the camera.' : 'Use the camera.'),
     open: (r) => new Speaker(r),
+    unable: () => '',
+  },
+  light: {
+    title: 'Send by light',
+    lockable: true,
+    legend: 'Light',
+    rates: glow.RATES,
+    picked: 1,
+    notes: [
+      'Longest reach. It blinks several times a second, so keep it away from anyone sensitive to flashing lights.',
+      'The whole screen changes colour at a steady brightness. Works off a wall too.',
+      'Twice the colours, half as long each. For a clear view of the screen.',
+    ],
+    most: (r) => glow.MAX_CHUNKS * r.chunk - 5,
+    seconds: (n, r) => tone.chunksFor(n, r) * r.time,
+    action: 'Start sending',
+    tip: 'Turn the screen brightness up. The other camera needs to see the light, not focus on it.',
+    going: 'Keep the light in the other camera’s view.',
+    bigger: () => 'Use the camera.',
+    open: (r) => (r.torch ? new Torch(r) : new Lamp(r)),
     unable: () => '',
   },
 };
@@ -71,7 +95,8 @@ export function initNoteSend() {
   };
   $('out-copy').onclick = () => copyFrom($('out-copy'), $('out-phrase').value);
   $('out-start').onclick = start;
-  $('out-stop').onclick = leaveNoteSend;
+  $('out-stop').onclick = $('glow-stop').onclick = leaveNoteSend;
+  addEventListener('keydown', (e) => { if (run && e.key === 'Escape') leaveNoteSend(); });
 }
 
 export function enterNoteSend(name) {
@@ -81,6 +106,7 @@ export function enterNoteSend(name) {
   $('out-form').hidden = !!unable;
   $('out-unable').hidden = !unable;
   $('out-unable').textContent = unable;
+  $('out-legend').textContent = link.legend ?? 'Speed';
   $('out-start').textContent = link.action;
   $('out-tip').textContent = link.tip;
   $('out-lockable').hidden = !link.lockable;
@@ -112,10 +138,9 @@ function describe() {
   const n = packed ? packed.length + (locking() ? LOCK_SIZE : 0) : 0;
   const fits = packed !== null && n <= most;
   const name = file ? `${file.name}, ` : '';
-  const other = link.lockable && link.picked < 2 ? 'Choose Near, or use the camera.' : 'Use the camera.';
   $('out-size').textContent = !file && !$('out-text').value ? `Up to ${size(most)} after packing.`
     : packed === null ? `${name}${size(file?.size ?? 0)}. Too big. Use the camera.`
-    : `${name}${size(n)} to send.${fits ? '' : ` The most is ${size(most)}. ${other}`}`;
+    : `${name}${size(n)} to send.${fits ? '' : ` The most is ${size(most)}. ${link.bigger(link.picked)}`}`;
   const once = fits ? ` About ${time(link.seconds(n, rate))} for this.` : '';
   $('out-note').textContent = link.notes[link.picked] + once;
   $('out-start').disabled = !fits;
@@ -137,10 +162,8 @@ async function start() {
     me = run = link.open(rate);
     $('out-form').hidden = true;
     $('out-live').hidden = false;
-    $('out-bar').style.width = '0';
-    $('out-state').textContent = phrase ? 'Locking' : 'Starting';
-    $('out-hint').textContent = link.going;
-    $('out-stop').focus();
+    tell(phrase ? 'Locking' : 'Starting', link.going, 0);
+    $($('glow').hidden ? 'out-stop' : 'glow-stop').focus();
     stayAwake(true);
     const bytes = phrase ? await lock(packed, phrase) : packed;
     if (run !== me) return;
@@ -155,11 +178,18 @@ async function start() {
   }
 }
 
+/** The glowing screen covers the page, so it has its own copy of the status. */
+function tell(state, hint, share) {
+  for (const at of ['out', 'glow']) {
+    $(`${at}-state`).textContent = state;
+    $(`${at}-hint`).textContent = hint;
+    $(`${at}-bar`).style.width = `${Math.min(1, share) * 100}%`;
+  }
+}
+
 function status(at, of, left) {
-  $('out-bar').style.width = `${Math.min(1, at / of) * 100}%`;
-  $('out-state').textContent = at < of ? `Part ${at + 1} of ${of}` : 'Everything sent once';
-  $('out-hint').textContent = at < of ? `${link.going} ${time(left)} left.`
-    : 'Sending spare parts to fill gaps. Stop when the other device is done.';
+  if (at < of) tell(`Part ${at + 1} of ${of}`, `${link.going} ${time(left)} left.`, at / of);
+  else tell('Everything sent once', 'Sending spare parts to fill gaps. Stop when the other device is done.', 1);
 }
 
 export function leaveNoteSend() {
