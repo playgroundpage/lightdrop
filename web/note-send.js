@@ -5,9 +5,9 @@ import * as tone from './tone.js';
 import { Buzzer } from './buzz-out.js';
 import { Lamp, Torch } from './glow-out.js';
 import { Speaker } from './tone-out.js';
-import { makePhrase } from './container.js';
-import { LOCK_SIZE, lock, wrap } from './note.js';
-import { $, copyFrom, segments, size, stayAwake, time } from './ui.js';
+import { extra, lock, wrap } from './note.js';
+import { protect } from './protect.js';
+import { $, segments, size, stayAwake, time } from './ui.js';
 
 const links = {
   vibration: {
@@ -34,7 +34,6 @@ const links = {
   },
   sound: {
     title: 'Send by sound',
-    lockable: true,
     kinds: [
       { name: 'Music', bands: ['music', 'heard'], note: 'A gentle tune people can hear, so they know a message is coming. Works on more devices.' },
       { name: 'Silent', bands: ['silent'], note: 'Too high for most adults to hear. Children and pets may notice it.' },
@@ -58,7 +57,6 @@ const links = {
   },
   light: {
     title: 'Send by light',
-    lockable: true,
     legend: 'Light',
     rates: glow.RATES,
     picked: 1,
@@ -83,6 +81,7 @@ let file = null;
 let packed = null;
 let run = null;
 let edits = 0;
+let guard;
 
 export function initNoteSend() {
   $('out-text').oninput = () => { file = null; measure(); };
@@ -93,13 +92,8 @@ export function initNoteSend() {
     $('out-text').value = '';
     measure();
   };
-  $('out-lock').onchange = () => {
-    $('out-lock-body').hidden = !$('out-lock').checked;
-    if ($('out-lock').checked && !$('out-phrase').value) $('out-phrase').value = makePhrase();
-    describe();
-  };
-  $('out-copy').onclick = () => copyFrom($('out-copy'), $('out-phrase').value);
-  $('out-start').onclick = start;
+  guard = protect('out', describe);
+  $('out-start').onclick = () => (guard.ready ? start() : guard.connect());
   $('out-stop').onclick = $('glow-stop').onclick = leaveNoteSend;
   addEventListener('keydown', (e) => { if (run && e.key === 'Escape') leaveNoteSend(); });
 }
@@ -112,16 +106,14 @@ export function enterNoteSend(name) {
   $('out-unable').hidden = !unable;
   $('out-unable').textContent = unable;
   $('out-legend').textContent = link.legend ?? 'Speed';
-  $('out-start').textContent = link.action;
   $('out-tip').textContent = link.tip;
-  $('out-lockable').hidden = !link.lockable;
   $('out-fault').hidden = true;
   $('out-kind').hidden = !link.kinds;
   $('out-kinds').replaceChildren();
   if (link.kinds) segments($('out-kinds'), 'kind', link.kinds.map((k) => k.name), link.kind, (i) => { link.kind = i; describe(); });
   $('out-rates').replaceChildren();
   segments($('out-rates'), 'rate', link.rates.map((r) => r.name), link.picked, (i) => { link.picked = i; describe(); });
-  describe();
+  guard.refresh();
 }
 
 /** Packs what was entered, to know its real size before sending. */
@@ -138,21 +130,20 @@ async function measure() {
   describe();
 }
 
-const locking = () => link.lockable && $('out-lock').checked;
-
 function describe() {
   const rate = link.rates[link.picked];
   const most = link.most(rate);
-  const n = packed ? packed.length + (locking() ? LOCK_SIZE : 0) : 0;
+  const n = packed ? packed.length + extra(guard.phrase) : 0;
   const fits = packed !== null && n <= most;
   const name = file ? `${file.name}, ` : '';
-  $('out-size').textContent = !file && !$('out-text').value ? `Up to ${size(most)} after packing.`
+  $('out-size').textContent = !file && !$('out-text').value ? `Up to ${size(most - extra(guard.phrase))} after packing.`
     : packed === null ? `${name}${size(file?.size ?? 0)}. Too big. Use the camera.`
     : `${name}${size(n)} to send.${fits ? '' : ` The most is ${size(most)}. ${link.bigger(link.picked)}`}`;
   const once = fits ? ` About ${time(link.seconds(n, rate))} for this.` : '';
   $('out-kind-note').textContent = link.kinds?.[link.kind].note ?? '';
   $('out-note').textContent = link.notes[link.picked] + once;
   $('out-start').disabled = !fits;
+  $('out-start').textContent = guard.ready ? link.action : 'Connect';
 }
 
 function fault(text) {
@@ -163,19 +154,21 @@ function fault(text) {
 
 async function start() {
   $('out-fault').hidden = true;
-  const phrase = locking() ? $('out-phrase').value.trim() : '';
-  if (locking() && phrase.length < 8) return fault('Use at least 8 characters. A short passphrase can be guessed from a recording.');
+  let how;
+  try { how = guard.how(); } catch (e) { return fault(e.message); }
   const rate = link.rates[link.picked];
   let me;
   try {
     me = run = link.open(rate);
     $('out-form').hidden = true;
     $('out-live').hidden = false;
-    tell(phrase ? 'Locking' : 'Starting', link.going, 0);
+    tell('Encrypting', link.going, 0);
+    $('out-check').textContent = $('glow-check').textContent = '';
     $($('glow').hidden ? 'out-stop' : 'glow-stop').focus();
     stayAwake(true);
-    const bytes = phrase ? await lock(packed, phrase) : packed;
+    const { bytes, check } = await lock(packed, how);
     if (run !== me) return;
+    if (check) $('out-check').textContent = $('glow-check').textContent = `Check number ${check}`;
     let most = 0;
     await me.play(bytes, (seq, chunks) => {
       if (run !== me) return;

@@ -1,6 +1,8 @@
 // The Receive page for light, sound and vibration.
+import { WrongDevice, myKey } from './connect.js';
 import { WrongPhrase } from './container.js';
-import { isLocked, unlock, unwrap } from './note.js';
+import { isLocked, isSealed, open, unlock, unwrap } from './note.js';
+import { hideCode, showCode } from './pattern.js';
 import { BANDS } from './tone.js';
 import { $, copyFrom, download, size, stayAwake, time } from './ui.js';
 
@@ -61,13 +63,13 @@ let facing = 'environment';
 
 export function initNoteReceive() {
   $('in-start').onclick = $('in-again').onclick = start;
-  $('in-stop').onclick = leaveNoteReceive;
+  $('in-stop').onclick = ready;
   $('in-flip').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; start(); };
   $('in-take').onclick = () => {
     if (typeof got === 'string') copyFrom($('in-take'), got);
     else download(got);
   };
-  $('in-unlock').onsubmit = (e) => { e.preventDefault(); open(); };
+  $('in-unlock').onsubmit = (e) => { e.preventDefault(); tryPhrase(); };
 }
 
 export function enterNoteReceive(name) {
@@ -77,6 +79,13 @@ export function enterNoteReceive(name) {
   $('in-start').textContent = link.action;
   $('in-uses').textContent = link.uses;
   $('in-fault').hidden = true;
+  ready();
+}
+
+/** Back to the start, with this device's connect code on show. */
+function ready() {
+  leaveNoteReceive();
+  showCode($('in-code'));
 }
 
 function show(part) {
@@ -196,12 +205,13 @@ function close(me) {
 }
 
 function fail(text) {
-  leaveNoteReceive();
+  ready();
   $('in-fault').textContent = text;
   $('in-fault').hidden = false;
 }
 
 export function leaveNoteReceive() {
+  hideCode();
   got = sealed = null;
   if (run) {
     close(run);
@@ -259,20 +269,36 @@ function finish(me, bytes) {
   leaveNoteReceive();
   $('in-took').textContent = me.chunks > 1 ? `${time(took)} after the first part.` : 'One part.';
   navigator.vibrate?.(60);
-  if (!isLocked(bytes)) return reveal(bytes, 'Matches the sender’s checksum.');
   sealed = bytes;
+  show('live');
+  say('Opening', '');
+  if (isSealed(bytes)) return openMine();
+  if (!isLocked(bytes)) return fail('This was not encrypted. The sender is running an old version. Reload the page there, then send again.');
   show('unlock');
   $('in-key').focus();
 }
 
-async function open() {
+async function openMine() {
+  const mine = sealed;
+  try {
+    const { bytes, check } = await open(mine, await myKey());
+    if (sealed === mine) await reveal(bytes, `Encrypted to this device. Check number ${check}. The sender’s screen should show the same.`);
+  } catch (e) {
+    if (sealed !== mine) return;
+    fail(e instanceof WrongDevice
+      ? 'This was meant for another device, or for this page before it was reloaded. Let the sender scan this code, then send again.'
+      : `The note could not be opened. ${e.message}`);
+  }
+}
+
+async function tryPhrase() {
   const mine = sealed;
   $('in-open').disabled = true;
   $('in-open').textContent = 'Unlocking';
   $('in-key-fault').hidden = true;
   try {
     const bytes = await unlock(mine, $('in-key').value);
-    if (sealed === mine) await reveal(bytes, 'Unlocked with your passphrase, so nothing was altered on the way.');
+    if (sealed === mine) await reveal(bytes, 'Unlocked with your passphrase. Nothing was altered on the way.');
   } catch (e) {
     if (sealed === mine) {
       $('in-key-fault').textContent = e instanceof WrongPhrase

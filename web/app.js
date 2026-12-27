@@ -1,17 +1,17 @@
-import { initSend, leaveSend } from './send.js';
+import { enterSend, initSend, leaveSend } from './send.js';
 import { initReceive, enterReceive, leaveReceive } from './receive.js';
 import { enterNoteSend, initNoteSend, leaveNoteSend } from './note-send.js';
 import { enterNoteReceive, initNoteReceive, leaveNoteReceive } from './note-receive.js';
 import { $ } from './ui.js';
 
-const pages = ['home', 'send', 'done', 'out', 'in'];
+const pages = ['home', 'send', 'join', 'done', 'out', 'in'];
 const routes = {
   '': { page: 'home' },
   light: { page: 'home' },
   sound: { page: 'home' },
   vibration: { page: 'home' },
   send: { page: 'send', crumb: 'Send' },
-  receive: { crumb: 'Receive' },
+  receive: { page: 'join', crumb: 'Receive' },
   'light-send': { page: 'out', link: 'light', crumb: 'Send by light' },
   'light-receive': { page: 'in', link: 'light', crumb: 'Receive by light' },
   'sound-send': { page: 'out', link: 'sound', crumb: 'Send by sound' },
@@ -22,9 +22,9 @@ const routes = {
 const modes = {
   camera: {
     title: 'Send files by camera',
-    lead: 'One screen shows a moving pattern. The other device’s camera reads it and rebuilds the files.',
+    lead: 'One screen shows a moving pattern. The other device’s camera reads it and rebuilds the files. Everything is encrypted to the device you connect to.',
     send: ['#send', 'Choose files and show the pattern on this screen'],
-    receive: ['#receive', 'Point this device’s camera at the pattern'],
+    receive: ['#receive', 'Show this device’s code, then read the pattern'],
   },
   light: {
     title: 'Send a note by light',
@@ -58,7 +58,8 @@ function route() {
   $('crumb').textContent = crumb ?? '';
   document.title = crumb ? `${crumb} – Lightdrop` : 'Lightdrop: send files by light';
   if (page === 'home') home(name || 'camera');
-  if (name === 'receive') enterReceive();
+  if (page === 'send') enterSend();
+  if (page === 'join') enterReceive();
   if (page === 'out') enterNoteSend(link);
   if (page === 'in') enterNoteReceive(link);
 }

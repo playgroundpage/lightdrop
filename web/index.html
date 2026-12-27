@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0A0D13" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#FAFAF9" media="(prefers-color-scheme: light)">
 <title>Lightdrop: send files by light</title>
-<meta name="description" content="Send files from a screen to a camera, or notes by light, sound or vibration. No server, no upload, no pairing.">
+<meta name="description" content="Send files from a screen to a camera, or notes by light, sound or vibration. Encrypted to the device you scan. No server, no upload.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -59,7 +59,7 @@
     <dl class="facts" id="facts-camera">
       <div><dt>Path</dt><dd>Screen to camera. No server, account or upload.</dd></div>
       <div><dt>Check</dt><dd>SHA-256 of the whole transfer, before anything can be saved.</dd></div>
-      <div><dt>Lock</dt><dd>Optional passphrase, AES-256. Anyone who can film the screen can read an unlocked transfer.</dd></div>
+      <div><dt>Security</dt><dd>The receiver shows a code and the sender scans it. Everything is then encrypted to that one device, so filming the screens gives nothing away. Or use a passphrase.</dd></div>
       <div><dt>Speed</dt><dd>About 200 KB a second at the usual setting: 1 MB in 5 seconds, 10 MB in 50. Best below 50 MB.</dd></div>
       <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
     </dl>
@@ -69,7 +69,7 @@
       <div><dt>Speed</dt><dd>Fast screen, 3.7 bytes a second. Screen, 1.2. Flashlight, 0.5.</dd></div>
       <div><dt>Sender</dt><dd>Any screen. The flashlight needs a phone whose browser lets pages switch it, such as Chrome on Android.</dd></div>
       <div><dt>Flashing</dt><dd>The screen changes colour at a steady brightness, within the W3C limits for flashing. The flashlight blinks, up to four times a second.</dd></div>
-      <div><dt>Lock</dt><dd>Optional passphrase, AES-256. Anyone who can film the light can read an unlocked note.</dd></div>
+      <div><dt>Security</dt><dd>The receiver shows a code and the sender scans it. Everything is then encrypted to that one device, so filming the light gives nothing away. Or use a passphrase.</dd></div>
       <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
     </dl>
     <dl class="facts" id="facts-sound" hidden>
@@ -79,16 +79,16 @@
       <div><dt>Good for</dt><dd>Text, links, keys and small files. For anything larger, use the camera.</dd></div>
       <div><dt>Speed</dt><dd>Music: 1.5 bytes a second for Far, 37 for Room, 320 for Near. Silent: 3, 14 and 187.</dd></div>
       <div><dt>Devices</dt><dd>Any phone or laptop with a speaker to send, and a microphone to receive.</dd></div>
-      <div><dt>Lock</dt><dd>Optional passphrase, AES-256. Sound spreads, so any microphone in range can record an unlocked note.</dd></div>
+      <div><dt>Security</dt><dd>The receiver shows a code and the sender scans it. Everything is then encrypted to that one device, so recording the sound gives nothing away. Or use a passphrase.</dd></div>
       <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
     </dl>
     <dl class="facts" id="facts-vibration" hidden>
       <div><dt>Path</dt><dd>Motor to microphone, with the two devices touching. No server, account or upload.</dd></div>
       <div><dt>Good for</dt><dd>A passphrase, a link or a short note, up to 1,000 bytes. For files, use the camera.</dd></div>
-      <div><dt>Speed</dt><dd>About 1 byte a second. A passphrase takes about 20 seconds.</dd></div>
+      <div><dt>Speed</dt><dd>About 1 byte a second. A passphrase takes about a minute.</dd></div>
       <div><dt>Sender</dt><dd>An Android phone in Chrome. iPhones do not let web pages vibrate.</dd></div>
       <div><dt>Receiver</dt><dd>Any phone or laptop with a microphone.</dd></div>
-      <div><dt>Privacy</dt><dd>Not encrypted. Someone close enough to record the buzz could read it.</dd></div>
+      <div><dt>Security</dt><dd>The receiver shows a code and the sender scans it. Everything is then encrypted to that one device, so recording the buzz gives nothing away. Or use a passphrase.</dd></div>
       <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
     </dl>
   </details>
@@ -118,20 +118,20 @@
       <p class="soft" id="speed-note" aria-live="polite"></p>
     </fieldset>
 
-    <div class="field">
-      <label class="check"><input type="checkbox" id="lock"><span>Lock with a passphrase</span></label>
-      <div id="lock-body" hidden>
-        <div class="phrase">
-          <input type="text" id="phrase" class="text" aria-label="Passphrase" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" minlength="8">
-          <button class="btn" id="copy">Copy</button>
-        </div>
-        <p class="soft" id="phrase-note">Tell the receiver yourself. It is not part of the pattern and is hidden while the pattern shows.</p>
+    <fieldset class="field">
+      <legend>Security</legend>
+      <div class="seg" id="send-guard"></div>
+      <p class="soft" id="send-guard-note" aria-live="polite"></p>
+      <div class="phrase" id="send-phrase-row" hidden>
+        <input type="text" id="send-phrase" class="text" aria-label="Passphrase" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" minlength="8">
+        <button class="btn" id="send-copy">Copy</button>
       </div>
-    </div>
+      <button class="btn plain" id="send-rescan" hidden>Connect to another device</button>
+    </fieldset>
 
     <p class="fault" id="send-fault" role="alert" hidden></p>
     <div class="actions">
-      <button class="btn main" id="start">Show pattern</button>
+      <button class="btn main" id="send-start">Connect</button>
       <span class="soft">The pattern flickers quickly.</span>
     </div>
   </div>
@@ -164,16 +164,16 @@
       <div class="seg" id="out-rates"></div>
       <p class="soft" id="out-note" aria-live="polite"></p>
     </fieldset>
-    <div class="field" id="out-lockable">
-      <label class="check"><input type="checkbox" id="out-lock"><span>Lock with a passphrase</span></label>
-      <div id="out-lock-body" hidden>
-        <div class="phrase">
-          <input type="text" id="out-phrase" class="text" aria-label="Passphrase" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" minlength="8">
-          <button class="btn" id="out-copy">Copy</button>
-        </div>
-        <p class="soft">Tell the receiver yourself. It is not sent.</p>
+    <fieldset class="field">
+      <legend>Security</legend>
+      <div class="seg" id="out-guard"></div>
+      <p class="soft" id="out-guard-note" aria-live="polite"></p>
+      <div class="phrase" id="out-phrase-row" hidden>
+        <input type="text" id="out-phrase" class="text" aria-label="Passphrase" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" minlength="8">
+        <button class="btn" id="out-copy">Copy</button>
       </div>
-    </div>
+      <button class="btn plain" id="out-rescan" hidden>Connect to another device</button>
+    </fieldset>
     <p class="fault" id="out-fault" role="alert" hidden></p>
     <div class="actions">
       <button class="btn main" id="out-start" disabled></button>
@@ -183,6 +183,7 @@
   <div class="live" id="out-live" hidden>
     <p class="state" id="out-state" aria-live="polite"></p>
     <p class="soft" id="out-hint"></p>
+    <p class="soft" id="out-check"></p>
     <div class="track"><i id="out-bar"></i></div>
     <div class="actions"><button class="btn main" id="out-stop">Stop</button></div>
   </div>
@@ -192,7 +193,9 @@
 <section class="page" id="in" hidden>
   <h1 id="in-title"></h1>
   <div id="in-ready">
-    <p class="lead" id="in-lead"></p>
+    <p class="lead">On the sending device, choose Connect and scan this code. Skip it if they use a passphrase.</p>
+    <canvas class="code" id="in-code" width="280" height="280" role="img" aria-label="Connect code for the sender’s camera"></canvas>
+    <p class="soft" id="in-lead"></p>
     <div class="actions">
       <button class="btn main" id="in-start"></button>
       <span class="soft" id="in-uses"></span>
@@ -226,10 +229,21 @@
       <button class="btn plain" id="in-again">Receive more</button>
     </div>
     <dl class="facts">
-      <div><dt>Check</dt><dd id="in-proof"></dd></div>
+      <div><dt>Security</dt><dd id="in-proof"></dd></div>
       <div><dt>Took</dt><dd id="in-took"></dd></div>
       <div><dt>Kept</dt><dd>In this page only. Closing it discards this.</dd></div>
     </dl>
+  </div>
+</section>
+
+<!-- Receive: connect -->
+<section class="page" id="join" hidden>
+  <h1>Receive</h1>
+  <p class="lead">On the sending device, choose Connect and scan this code. Then start the camera here.</p>
+  <canvas class="code" id="join-code" width="280" height="280" role="img" aria-label="Connect code for the sender’s camera"></canvas>
+  <div class="actions">
+    <button class="btn main" id="join-start">Start camera</button>
+    <span class="soft">Skip the code if the sender uses a passphrase.</span>
   </div>
 </section>
 
@@ -258,6 +272,7 @@
       <button class="btn plain" id="again">Receive more</button>
     </div>
     <dl class="facts">
+      <div><dt>Security</dt><dd id="secure"></dd></div>
       <div><dt>Check</dt><dd id="proof"></dd></div>
       <div><dt>Took</dt><dd id="took"></dd></div>
       <div><dt>Kept</dt><dd>In this page only. Closing it discards files you have not saved.</dd></div>
@@ -274,6 +289,7 @@
     <div class="line">
       <p class="state" id="glow-state" aria-live="polite"></p>
       <p class="soft" id="glow-hint"></p>
+      <p class="soft" id="glow-check"></p>
     </div>
     <div class="track"><i id="glow-bar"></i></div>
     <div class="controls"><button class="btn main" id="glow-stop">Stop</button></div>
@@ -287,6 +303,7 @@
     <div class="line">
       <p class="state" id="show-state" aria-live="polite">Preparing</p>
       <p class="soft" id="show-note"></p>
+      <p class="soft" id="show-check"></p>
     </div>
     <div class="track"><i id="show-bar"></i></div>
     <div class="controls">

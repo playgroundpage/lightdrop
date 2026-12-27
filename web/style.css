@@ -218,6 +218,7 @@ body.over .drop, body.over #chosen table { background: var(--hover); }
 .files .btn { height: calc(var(--row) - 4px); padding: 0 8px; border-color: transparent; box-shadow: none; font-weight: 400; color: var(--soft); }
 .files .btn:hover { color: var(--ink); }
 #more { margin-left: -12px; }
+.field .plain { margin: 4px 0 0 -12px; }
 
 .field { margin-top: 32px; }
 .field legend { margin-bottom: 8px; padding: 0; font-weight: 500; }
@@ -230,8 +231,6 @@ body.over .drop, body.over #chosen table { background: var(--hover); }
 .seg label:has(:checked) { color: var(--ink); font-weight: 500; background: var(--hover); }
 .seg label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: 4px; }
 
-.check { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; font-weight: 500; cursor: pointer; }
-.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--btn); }
 .phrase { display: flex; gap: 8px; margin-top: 12px; }
 #unlock .phrase, #in-unlock .phrase { margin-top: 32px; }
 #unlock .fault, #in-unlock .fault, #done-fault { margin-top: 12px; }
@@ -257,6 +256,7 @@ body.over .drop, body.over #chosen table { background: var(--hover); }
 }
 .field-of-view { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden; }
 #code { display: block; }
+.code { display: block; width: min(100%, 320px); aspect-ratio: 1; margin: 32px 0 24px; border: 1px solid var(--edge); border-radius: 8px; image-rendering: pixelated; }
 .panel {
   display: flex;
   flex-direction: column;
@@ -283,7 +283,7 @@ body.over .drop, body.over #chosen table { background: var(--hover); }
 #quad.on { opacity: 1; }
 
 .map { display: block; width: 100%; height: 8px; border-radius: 2px; background: var(--edge); image-rendering: pixelated; }
-.failed .map, .failed .figures { display: none; }
+.failed .map, .failed .figures, .scan .map, .scan .figures { display: none; }
 .figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .figures dt { font-size: var(--small); color: var(--soft); }
 .figures dd { font-weight: 500; }

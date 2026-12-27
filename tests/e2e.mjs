@@ -1,10 +1,10 @@
-// End to end through the real pages: records the patterns the sender draws,
-// films them with the simulated camera, feeds the film to a second browser as
-// its webcam, and compares the files it saves.
+// End to end through the real pages. The receiver shows its connect code, the
+// sender scans it through a simulated camera and shows the pattern, and the
+// receiver films that and saves the files. --lock uses a passphrase instead.
 //
 // node tests/e2e.mjs [--camera phone|poor|webcam] [--speed 0..4] [--bytes n]
 //                    [--secs n] [--fps n] [--lock] [--shots dir]
-//                    [--site url] [--jpeg quality] [--grab bitmap|canvas] [--view phone]
+//                    [--site url] [--jpeg quality] [--grab bitmap|canvas] [--view phone] [--stranger]
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { film, filmCode, media, record } from './scan.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; };
@@ -38,69 +39,68 @@ const files = [
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const phrase = has('lock') ? 'correct horse battery' : '';
 
-let browser = await chromium.launch();
-let page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-watch(page, 'sender');
-await page.addInitScript(() => {
-  window.rec = [];
-  const put = CanvasRenderingContext2D.prototype.putImageData;
-  CanvasRenderingContext2D.prototype.putImageData = function (img, ...r) {
-    const n = img.width * img.height;
-    const c = new Uint8Array(n);
-    for (let i = 0; i < n; i++) c[i] = (img.data[i * 4] >> 7) | (img.data[i * 4 + 1] >> 7 << 1) | (img.data[i * 4 + 2] >> 7 << 2);
-    window.rec.push([performance.now(), img.width, img.height, c]);
-    return put.call(this, img, ...r);
-  };
-});
-await page.goto(`${site}#send`);
-await page.setInputFiles('#pick', files.map((f) => ({ ...f, mimeType: '' })));
-await page.locator('#speeds input').nth(+arg('speed', 2)).check({ force: true });
-if (phrase) { await page.check('#lock'); await page.fill('#phrase', phrase); }
-if (shots) await page.screenshot({ path: `${shots}/send.png`, fullPage: true });
-await page.click('#start');
-await page.waitForFunction(() => window.rec.length > 1);
-await page.waitForTimeout(+arg('secs', 4) * 1000);
-if (shots) await page.screenshot({ path: `${shots}/show.png` });
-const b64 = await page.evaluate(() => {
-  const n = window.rec.reduce((a, f) => a + 16 + f[3].length, 0);
-  const out = new Uint8Array(n);
-  const v = new DataView(out.buffer);
-  let at = 0;
-  for (const [t, w, h, c] of window.rec) {
-    v.setFloat64(at, t, true); v.setUint32(at + 8, w, true); v.setUint32(at + 12, h, true);
-    out.set(c, at + 16);
-    at += 16 + c.length;
-  }
-  let s = '';
-  for (let i = 0; i < n; i += 32768) s += String.fromCharCode(...out.subarray(i, i + 32768));
-  return btoa(s);
-});
-await browser.close();
-fs.writeFileSync(`${dir}/rec.bin`, Buffer.from(b64, 'base64'));
-
-let film = `${dir}/film.y4m`;
-process.stdout.write(execFileSync(`${root}/target/release/lightdrop-sim`, ['film', arg('camera', 'phone'), arg('fps', '30'), '10', '25', `${dir}/rec.bin`, film]));
-
-if (has('jpeg')) {
-  // Most USB and laptop webcams send JPEG pictures.
-  execFileSync('ffmpeg', ['-v', 'error', '-i', film, '-q:v', arg('jpeg'), '-pix_fmt', 'yuvj420p', '-f', 'mjpeg', `${dir}/film.mjpeg`]);
-  film = `${dir}/film.mjpeg`;
-}
-browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${film}`] });
-page = await browser.newPage({ viewport: arg('view') === 'phone' ? { width: 390, height: 844 } : { width: 1280, height: 720 }, acceptDownloads: true });
-watch(page, 'receiver');
+const movie = `${dir}/film.${has('jpeg') ? 'mjpeg' : 'y4m'}`;
+fs.writeFileSync(movie, '');
+const theirs = await chromium.launch({ args: media(movie) });
+const receiver = await theirs.newPage({ viewport: arg('view') === 'phone' ? { width: 390, height: 844 } : { width: 1280, height: 720 }, acceptDownloads: true });
+watch(receiver, 'receiver');
+await receiver.addInitScript(record);
 // Stand-ins for browsers that lack the faster ways to read a camera.
 const grab = arg('grab', '');
-if (grab) await page.addInitScript((g) => {
+if (grab) await receiver.addInitScript((g) => {
   delete window.VideoFrame;
   if (g === 'canvas') window.createImageBitmap = () => Promise.reject(new Error('not here'));
 }, grab);
+await receiver.goto(`${site}#receive`);
+if (!phrase) await filmCode(receiver, `${dir}/code.y4m`, arg('camera', 'phone'));
+if (shots) await receiver.screenshot({ path: `${shots}/join.png`, fullPage: true });
+// A stranger has the same page and films the same pattern, with its own key.
+if (has('stranger')) { await receiver.reload(); await receiver.waitForFunction(() => window.rec.length); }
+
+const browser = await chromium.launch({ args: media(phrase ? '' : `${dir}/code.y4m`) });
+let page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+watch(page, 'sender');
+await page.addInitScript(record);
+await page.goto(`${site}#send`);
+await page.setInputFiles('#pick', files.map((f) => ({ ...f, mimeType: '' })));
+await page.locator('#speeds input').nth(+arg('speed', 2)).check({ force: true });
+if (phrase) {
+  await page.locator('#send-guard input').nth(1).check({ force: true });
+  await page.fill('#send-phrase', phrase);
+} else {
+  if (shots) await page.screenshot({ path: `${shots}/send-new.png`, fullPage: true });
+  const t = Date.now();
+  await page.click('#send-start');
+  await page.waitForFunction(() => /Connected/.test(document.querySelector('#send-guard-note').textContent), null, { timeout: 20000 });
+  console.log(`connected in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+}
+if (shots) await page.screenshot({ path: `${shots}/send.png`, fullPage: true });
+await page.evaluate(() => { window.rec.length = 0; });
+await page.click('#send-start');
+await page.waitForFunction(() => window.rec.length > 1);
+await page.waitForTimeout(+arg('secs', 4) * 1000);
+if (shots) await page.screenshot({ path: `${shots}/show.png` });
+const shown = await page.textContent('#show-check');
+process.stdout.write(await film(page, `${dir}/film.y4m`, arg('camera', 'phone'), arg('fps', '30')));
+await browser.close();
+
+if (has('jpeg')) {
+  // Most USB and laptop webcams send JPEG pictures.
+  execFileSync('ffmpeg', ['-v', 'error', '-i', `${dir}/film.y4m`, '-q:v', arg('jpeg'), '-pix_fmt', 'yuvj420p', '-f', 'mjpeg', movie]);
+}
+page = receiver;
 let code = 0;
 try {
   const t = Date.now();
-  await page.goto(`${site}#receive`);
+  await page.click('#join-start');
   if (shots) { await page.waitForFunction(() => +document.querySelector('#map').getAttribute('aria-valuenow') > 25, null, { timeout: 40000 }); await page.screenshot({ path: `${shots}/look.png` }); }
   await page.waitForSelector('#done:not([hidden])', { timeout: 50000 });
+  if (has('stranger')) {
+    await page.waitForSelector('#redo:not([hidden])');
+    console.log(await page.textContent('#done-title'), '|', await page.isVisible('#result') ? 'OPENED IT' : 'cannot open it');
+    if (shots) await page.screenshot({ path: `${shots}/stranger.png` });
+    throw Object.assign(new Error('stranger'), { fine: !await page.isVisible('#result') });
+  }
   if (phrase) {
     if (shots) await page.screenshot({ path: `${shots}/locked.png` });
     await page.fill('#key', 'not the phrase');
@@ -112,6 +112,9 @@ try {
   await page.waitForSelector('#result:not([hidden])', { timeout: 10000 });
   if (shots) await page.screenshot({ path: `${shots}/done.png` });
   console.log(`done in ${((Date.now() - t) / 1000).toFixed(1)} s.`, await page.textContent('#took'));
+  const secure = await page.textContent('#secure');
+  console.log(secure);
+  if (!phrase && !secure.includes(shown.replace('Check number ', ''))) { console.log(`DIFFERENT check number, sender shows ${shown}`); code = 1; }
   const rows = page.locator('#got .btn');
   for (let i = 0; i < files.length; i++) {
     const [d] = await Promise.all([page.waitForEvent('download'), rows.nth(i).click()]);
@@ -120,12 +123,12 @@ try {
     if (!same) code = 1;
   }
 } catch (e) {
-  code = 1;
-  console.log('FAILED', e.message.split('\n')[0]);
-  console.log(await page.evaluate(() => document.querySelector('#look').innerText));
-  if (shots) await page.screenshot({ path: `${shots}/fail.png` });
+  code = e.fine ? 0 : 1;
+  if (code) console.log('FAILED', e.message.split('\n')[0]);
+  if (code) console.log(await page.evaluate(() => document.querySelector('#look').innerText));
+  if (code && shots) await page.screenshot({ path: `${shots}/fail.png` });
 }
-await browser.close();
+await theirs.close();
 server.close();
 fs.rmSync(dir, { recursive: true });
 process.exit(code);

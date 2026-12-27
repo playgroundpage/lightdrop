@@ -2,16 +2,23 @@
 
 Send files from a screen to a camera. One device shows a moving colour pattern;
 the other reads it with its camera and rebuilds the files. Nothing goes over a
-network: no server, no account, no pairing.
+network, there is no server or account, and everything is encrypted to the one
+device you connect to.
 
 **https://playgroundpage.github.io/lightdrop/**
 
 ## Use
 
-1. On the sending device choose **Send**, add files, then **Show pattern**.
-2. On the other device choose **Receive** and fill the camera view with the
+1. On the receiving device choose **Receive**. It shows a connect code.
+2. On the sending device choose **Send**, add files, press **Connect** and point its
+   camera at that code. Then press **Show pattern**.
+3. On the receiving device press **Start camera** and fill the view with the
    pattern, all four corners in sight.
-3. When it finishes, save the files. Stop the sender.
+4. When it finishes, save the files. Stop the sender.
+
+The sender stays connected for more transfers until its page closes. If it has no
+camera, or the devices are too far apart to scan, choose **Passphrase** instead.
+Light, sound and vibration connect the same way.
 
 The receiver can join at any time and recover from interruptions. Every pattern
 carries new information, so nothing has to be shown again in order.
@@ -55,20 +62,15 @@ receiver listens for both kinds at once.
 | Near | 320 bytes/s, 256 KB | 187 bytes/s, 128 KB | Side by side. Weak against echo |
 
 These figures come from simulated rooms. Reach on real devices depends on their
-speaker and microphone, and has not been measured. Sound spreads, so any
-microphone in range can record it: lock anything private with a passphrase.
+speaker and microphone, and has not been measured.
 
 ### By vibration
 
 For a passphrase, a link or a short note (up to 1,000 bytes), choose
 **Vibration**. An Android phone in Chrome buzzes the text out; any phone or laptop
 pressed against it picks the buzz up through its microphone. It carries about one
-byte a second, so a passphrase takes about 20 seconds. iPhones do not let web
-pages vibrate, so they can only receive. It is not encrypted: someone close enough
-to record the buzz could read it.
-
-It suits handing over the passphrase of a locked camera transfer, which keeps that
-secret off the screen.
+byte a second, so a passphrase takes about a minute with its encryption. iPhones do
+not let web pages vibrate, so they can only receive.
 
 ## Speed
 
@@ -91,24 +93,35 @@ use a cable or a network. One transfer holds up to 350 MB.
 - **No network.** The page's content security policy only allows requests to its
   own address, for its own files. Your files are never part of a request. After
   the first visit it works in airplane mode.
-- **Line of sight.** Anyone who can film the sender's screen can read an unlocked
-  transfer. Lock it with a passphrase for anything private.
-- **Locking.** AES-256-GCM, key from PBKDF2-SHA-256 with 600,000 rounds and a
-  random salt. File names and types are encrypted too; the total size is not. A
-  recording can be attacked offline, so use the generated passphrase (60 random
-  bits) or a long one, and share it by another route.
-- **Light and sound.** The same encryption, with 33 bytes added, locks a note. An
-  unlocked one can be read by any camera or microphone in range.
-- **Checking.** For the camera, SHA-256 over the whole transfer is verified before anything can be
-  saved. It catches errors. Only a locked transfer also proves who sent it, to
-  someone who knows the passphrase.
+- **Always encrypted.** There is no way to send without connecting or choosing a
+  passphrase.
+- **Connecting.** The receiving page makes an ECDH key pair on P-256 and shows the
+  public half as the connect code. The private half cannot be exported and is gone
+  when the page closes. For each transfer the sender makes its own key pair, derives
+  an AES-256-GCM key with HKDF-SHA-256, and sends its public half along. Someone who
+  films both screens from start to finish has two public keys, which do not open
+  anything.
+- **Scan the right screen.** Connecting is as trustworthy as the code you scan, so
+  scan the receiver's own screen, not a picture someone sends you.
+- **Check number.** Both screens show the same six digits. They tell the receiver
+  that the transfer came from the sender in front of them and not from someone else
+  who saw the code. Each guess at a match costs 600,000 PBKDF2 rounds.
+- **Passphrase.** AES-256-GCM, key from PBKDF2-SHA-256 with 600,000 rounds and a
+  random salt. A recording can be attacked offline, so use the generated passphrase
+  (60 random bits) or a long one, and share it by another route.
+- **What still shows.** That a transfer happens, how big it is, and for light, sound
+  and vibration whether it uses a connection or a passphrase. File names and types
+  are encrypted.
+- **Cost.** Connecting adds 49 bytes and a passphrase 33. For files that is nothing.
+  On the slowest links it is most of the time a short note takes.
+- **Checking.** For the camera, SHA-256 over the whole transfer is verified before
+  anything can be saved. Encryption also detects any change made on the way.
 - **Received names** are stripped of paths, control and text-direction characters.
   Received files are as trustworthy as their sender.
 
 ## How it works
 
-1. **Pack.** Files plus a small header, gzipped if that helps, then encrypted if
-   locked.
+1. **Pack.** Files plus a small header, gzipped if that helps, then encrypted.
 2. **Fountain code.** RaptorQ (RFC 6330) turns the data into an endless stream of
    packets. Any set about 1% larger than the original rebuilds it.
 3. **Frame.** Each packet is protected by the 802.11n LDPC code (1944 bits, rate
@@ -162,10 +175,12 @@ rustup target add wasm32-unknown-unknown
 ./build.sh                        # codec -> web/codec.wasm
 cargo test --release              # codec and simulated-camera tests
 node tests/large.mjs 100          # 100 MB with 20% loss
+node tests/connect.mjs            # who can open what
 node tests/buzz.mjs               # vibration over simulated motors
 node tests/tone.mjs               # sound in simulated rooms
 node tests/glow.mjs               # light past simulated cameras
 npm i --no-save playwright && node tests/e2e.mjs --camera poor --speed 1
+node tests/e2e.mjs --stranger     # filmed by a device that was not scanned
 node tests/note-e2e.mjs --link light
 node tests/note-e2e.mjs --link sound      # sound through the real pages
 node tests/note-e2e.mjs --link vibration

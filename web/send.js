@@ -1,8 +1,9 @@
-import { makePhrase, pack } from './container.js';
-import { $, button, copyFrom, fileRows, plural, segments, size, stayAwake, time } from './ui.js';
+import { pack } from './container.js';
+import { QUIET, load, paint } from './pattern.js';
+import { protect } from './protect.js';
+import { $, button, fileRows, plural, segments, size, stayAwake, time } from './ui.js';
 
 const SYMBOL = 172; // file bytes per codeword
-const QUIET = 3; // light border around the pattern, in cells
 
 // `short` is tiles along the shorter side. More tiles means finer detail.
 const SPEEDS = [
@@ -16,6 +17,7 @@ const SPEEDS = [
 let files = [];
 let speed = 2;
 let run = null;
+let guard;
 
 // ---- Set-up ------------------------------------------------------------------
 
@@ -75,12 +77,8 @@ export function initSend() {
     if (accepts(e)) add(droppedFiles(e.dataTransfer));
   });
 
-  $('lock').onchange = () => {
-    $('lock-body').hidden = !$('lock').checked;
-    if ($('lock').checked && !$('phrase').value) $('phrase').value = makePhrase();
-  };
-  $('copy').onclick = () => copyFrom($('copy'), $('phrase').value);
-  $('start').onclick = start;
+  guard = protect('send', () => { $('send-start').textContent = guard.ready ? 'Show pattern' : 'Connect'; });
+  $('send-start').onclick = () => (guard.ready ? start() : guard.connect());
   $('stop').onclick = stop;
   $('slower').onclick = () => step(-1);
   $('faster').onclick = () => step(1);
@@ -119,20 +117,21 @@ function fault(text) {
 // ---- Showing ------------------------------------------------------------------
 
 async function start() {
-  const phrase = $('lock').checked ? $('phrase').value.trim() : '';
   $('send-fault').hidden = true;
-  if ($('lock').checked && phrase.length < 8) return fault('Use at least 8 characters. A short passphrase can be guessed from a recording.');
+  let how;
+  try { how = guard.how(); } catch (e) { return fault(e.message); }
   const me = run = { gen: 0, queue: [], sent: 0, total: 0, bytes: 0, tile: document.createElement('canvas') };
   $('show').hidden = false;
-  $('show-state').textContent = phrase ? 'Locking' : 'Preparing';
-  $('show-note').textContent = '';
+  $('show-state').textContent = 'Encrypting';
+  $('show-note').textContent = $('show-check').textContent = '';
   $('show-bar').style.width = '0';
   document.documentElement.requestFullscreen?.().catch(() => {});
   stayAwake(true);
   $('stop').focus();
   try {
-    const { data, meta } = await pack(files, phrase);
+    const { data, meta, check } = await pack(files, how);
     if (run !== me) return;
+    if (check) $('show-check').textContent = `Check number ${check}`;
     if (data.length > 255 * 8192 * SYMBOL) throw new Error('That is more than one transfer can hold. Send up to 350 MB at a time.');
     me.bytes = data.length;
     me.worker = new Worker(new URL('./tx-worker.js', import.meta.url), { type: 'module' });
@@ -210,20 +209,10 @@ function draw(me, now) {
     me.current = me.queue.shift();
     me.worker.postMessage({ type: 'used', gen: me.gen });
     me.shownAt = now;
-    const { px, w, h } = me.current;
-    if (me.tile.width !== w || me.tile.height !== h) { me.tile.width = w; me.tile.height = h; }
-    me.tile.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
+    load(me.tile, me.current);
   }
   me.redraw = false;
-  const code = $('code');
-  const ctx = code.getContext('2d', { alpha: false });
-  const { w, h } = me.current;
-  const cx = code.width / (w + 2 * QUIET);
-  const cy = code.height / (h + 2 * QUIET);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, code.width, code.height);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(me.tile, QUIET * cx, QUIET * cy, w * cx, h * cy);
+  paint($('code'), me.tile, me.current);
   if (fresh) status(me);
 }
 
@@ -251,3 +240,4 @@ function stop() {
 }
 
 export const leaveSend = stop;
+export const enterSend = () => guard.refresh();

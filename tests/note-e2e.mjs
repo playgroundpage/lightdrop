@@ -1,4 +1,5 @@
-// Light, sound and vibration through the real pages: records what the sender does,
+// Light, sound and vibration through the real pages. The sender first scans the
+// receiver's connect code, or uses a passphrase with --lock. Then records what it does,
 // plays it through a simulated camera, room or motor into a second browser, and
 // checks what arrives.
 //
@@ -13,6 +14,7 @@ import { createRequire } from 'node:module';
 import { MOTORS, hear } from './motor.mjs';
 import { H, SCENES, W, film } from './camera.mjs';
 import { LOUD, ROOMS, play } from './room.mjs';
+import { filmCode, media, record } from './scan.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; };
@@ -37,7 +39,19 @@ const watch = (page, who) => {
 const text = arg('text', 'k7mq-4xtd-9wpr');
 const asFile = process.argv.includes('--file');
 
-let browser = await chromium.launch();
+const wavFile = `${dir}/buzz.wav`;
+const lightFile = `${dir}/light.y4m`;
+fs.writeFileSync(wavFile, '');
+fs.writeFileSync(lightFile, '');
+const theirs = await chromium.launch({ args: media(link === 'light' ? lightFile : '', wavFile) });
+const receiver = await theirs.newPage({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+watch(receiver, 'receiver');
+await receiver.addInitScript(record);
+await receiver.goto(`${site}#${link}-receive`);
+if (!locked) await filmCode(receiver, `${dir}/code.y4m`);
+if (shots) await receiver.screenshot({ path: `${shots}/${link}-join.png`, fullPage: true });
+
+const browser = await chromium.launch({ args: media(locked ? '' : `${dir}/code.y4m`) });
 let page = await browser.newPage({ ...devices['Pixel 7'] });
 watch(page, 'sender');
 await page.addInitScript(() => {
@@ -47,17 +61,18 @@ await page.addInitScript(() => {
   window.lights = [];
   const track = { getCapabilities: () => ({ torch: true }), getSettings: () => ({}), stop() { window.lights.push([performance.now(), 0, 0, 0]); },
     applyConstraints: (c) => new Promise((r) => { setTimeout(() => { const v = c.advanced[0].torch ? 255 : 0; window.lights.push([performance.now(), v, v, v]); r(); }, 20 + 25 * Math.random()); }) };
-  navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [track], getVideoTracks: () => [track] });
+  const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (what) => (!window.torch ? real(what) : { getTracks: () => [track], getVideoTracks: () => [track] });
   addEventListener('DOMContentLoaded', () => {
     const face = document.getElementById('glow-face');
     new MutationObserver(() => window.lights.push([performance.now(), ...face.style.backgroundColor.match(/\d+/g).map(Number)])).observe(face, { attributes: true });
   });
   window.sounds = [];
-  const real = AudioBufferSourceNode.prototype.start;
+  const begin = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (at) {
     window.sounds.push({ at, loop: this.loop, rate: this.buffer.sampleRate, data: this.buffer.getChannelData(0).slice() });
     window.now = () => this.context.currentTime;
-    real.call(this, at);
+    begin.call(this, at);
   };
 });
 await page.goto(`${site}#${link}`);
@@ -68,8 +83,17 @@ else await page.fill('#out-text', text);
 if (silent) await page.locator('#out-kinds input').nth(1).check({ force: true });
 await page.locator('#out-rates input').nth(+arg('rate', 2)).check({ force: true });
 let phrase = '';
-if (locked) { await page.check('#out-lock'); phrase = await page.inputValue('#out-phrase'); }
+if (locked) {
+  await page.locator('#out-guard input').nth(1).check({ force: true });
+  phrase = await page.inputValue('#out-phrase');
+}
 await page.waitForSelector('#out-start:not([disabled])');
+if (!locked) {
+  await page.tap('#out-start');
+  if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: `${shots}/${link}-scan.png` }); }
+  await page.waitForFunction(() => /Connected/.test(document.querySelector('#out-guard-note').textContent), null, { timeout: 20000 });
+}
+await page.evaluate(() => { window.torch = true; });
 if (shots) await page.screenshot({ path: `${shots}/${link}-send.png` });
 await page.tap('#out-start');
 await page.waitForTimeout(3000);
@@ -77,6 +101,7 @@ if (shots) await page.screenshot({ path: `${shots}/${link}-sending.png` });
 await page.waitForFunction(() => /once/.test(document.querySelector('#out-state').textContent), null, { timeout: 90000 });
 // Spare parts, as when the sender is left running.
 await page.waitForTimeout(spare * 1000);
+const shown = await page.textContent('#out-check');
 const calls = await page.evaluate(() => window.calls);
 // The page keeps a few seconds of sound ready. Keep what had started by now.
 const sounds = await page.evaluate(() => window.sounds.filter((s) => s.at < window.now())
@@ -103,7 +128,7 @@ if (link === 'light') {
     return seen[at][1];
   };
   const m = SCENES[arg('scene', 'desk')];
-  const out = fs.openSync(`${dir}/light.y4m`, 'w');
+  const out = fs.openSync(lightFile, 'w');
   fs.writeSync(out, `YUV4MPEG2 W${W} H${H} F${m.fps}:1 Ip A1:1 C420jpeg\n`);
   film(light, seen.at(-1)[0] + 0.5, m, 4, (t, px) => {
     const y = Buffer.alloc(W * H);
@@ -139,16 +164,12 @@ wav.write('RIFF', 0); wav.writeUInt32LE(36 + pcm.length * 2, 4); wav.write('WAVE
 wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(sr, 24);
 wav.writeUInt32LE(sr * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(pcm.length * 2, 40);
 pcm.forEach((v, i) => wav.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(v * 32767))), 44 + i * 2));
-fs.writeFileSync(`${dir}/buzz.wav`, wav);
-console.log(`${link}: ${lights.length || calls.length || sounds.length} changes, pulses or parts`);
+fs.writeFileSync(wavFile, wav);
+console.log(`${link}: ${{ light: lights, sound: sounds, vibration: calls }[link].length} changes, pulses or parts`);
 
-browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${dir}/buzz.wav`,
-  ...(link === 'light' ? [`--use-file-for-fake-video-capture=${dir}/light.y4m`] : [])] });
-page = await browser.newPage({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
-watch(page, 'receiver');
+page = receiver;
 let ok = after === 0;
 try {
-  await page.goto(`${site}#${link}-receive`);
   const t = Date.now();
   await page.click('#in-start');
   if (shots && link === 'light') { await page.waitForTimeout(9000); await page.screenshot({ path: `${shots}/light-looking.png` }); }
@@ -169,6 +190,8 @@ try {
     const [d] = await Promise.all([page.waitForEvent('download'), page.click('#in-take')]);
     got = d.suggestedFilename() === 'key.txt' && fs.readFileSync(await d.path(), 'utf8');
   } else got = await page.inputValue('#in-text');
+  const proof = await page.textContent('#in-proof');
+  if (!locked && !proof.includes(shown.replace('Check number ', ''))) { ok = false; console.log(`DIFFERENT check number: ${shown}, ${proof}`); }
   ok &&= got === text;
   console.log(`${got === text ? 'same' : 'DIFFERENT'} after ${((Date.now() - t) / 1000).toFixed(0)} s:`, JSON.stringify(got));
 } catch (e) {
@@ -176,7 +199,7 @@ try {
   console.log('FAILED', e.message.split('\n')[0], await page.evaluate(() => document.querySelector('#in').innerText + document.querySelector('#in-level').ariaValueNow));
   if (shots) await page.screenshot({ path: `${shots}/${link}-fail.png` });
 }
-await browser.close();
+await theirs.close();
 server.close();
 fs.rmSync(dir, { recursive: true });
 process.exit(ok ? 0 : 1);

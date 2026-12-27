@@ -1,15 +1,19 @@
-import { digestHex, matchesDigest, readMeta, safeName, unpack, WrongPhrase, zip } from './container.js';
+import { WrongDevice, myKey, readCode } from './connect.js';
+import { digestHex, matchesDigest, readMeta, unpack, WrongPhrase, zip } from './container.js';
+import { hideCode, showCode } from './pattern.js';
 import { $, button, download, fileRows, plural, size, stayAwake, time } from './ui.js';
 
 const SYMBOL = 172;
 let run = null;
 let got = null;
 let camera = null; // chosen device id
+let scan = null; // who wants a connect code, when that is what the camera is for
 
 export function initReceive() {
-  $('cancel').onclick = () => { location.hash = ''; };
-  $('retry').onclick = () => { leaveReceive(); enterReceive(); };
-  $('again').onclick = $('redo').onclick = () => { $('done').hidden = true; enterReceive(); };
+  $('join-start').onclick = $('again').onclick = () => { $('done').hidden = true; look(); };
+  $('cancel').onclick = cancel;
+  $('retry').onclick = () => { close(); look(); };
+  $('redo').onclick = enterReceive;
   $('flip').onclick = switchCamera;
   $('unlock').onsubmit = (e) => { e.preventDefault(); unlock(); };
   $('save-all').onclick = async () => {
@@ -19,23 +23,53 @@ export function initReceive() {
     got.saved = true;
   };
   $('share').onclick = () => navigator.share({ files: got.files }).then(() => { got.saved = true; }, () => {});
-  addEventListener('beforeunload', (e) => { if (run?.have || (got && !got.saved)) e.preventDefault(); });
-  addEventListener('keydown', (e) => { if (run && e.key === 'Escape') location.hash = ''; });
+  addEventListener('beforeunload', (e) => { if ((run?.have && !scan) || (got && !got.saved)) e.preventDefault(); });
+  addEventListener('keydown', (e) => { if (run && e.key === 'Escape') cancel(); });
+}
+
+/** Shows this device's connect code, for the sender to scan. */
+export function enterReceive() {
+  got = null;
+  $('done').hidden = true;
+  $('join').hidden = false;
+  showCode($('join-code'));
+}
+
+/** Uses the camera to read another device's connect code. Hands over its key. */
+export function scanCode(onfound) {
+  leaveReceive();
+  scan = onfound;
+  look();
+}
+
+function cancel() {
+  const back = !scan;
+  leaveReceive();
+  if (back) enterReceive();
+}
+
+export function leaveReceive() {
+  scan = null;
+  hideCode();
+  close();
 }
 
 // ---- Camera --------------------------------------------------------------------
 
-export async function enterReceive() {
+async function look() {
   got = null;
+  hideCode();
   const me = run = { idle: [], workers: [], rates: [], seenAt: performance.now(), clear: null, reads: 0 };
   $('look').hidden = false;
   $('look').classList.remove('failed');
+  $('look').classList.toggle('scan', !!scan);
   $('retry').hidden = $('flip').hidden = true;
   $('quad').classList.remove('on');
   $('fig-have').textContent = '0%';
   $('fig-rate').textContent = $('fig-left').textContent = '–';
   $('map').getContext('2d').clearRect(0, 0, 512, 1);
   say('Starting the camera', 'The picture stays on this device.');
+  $('cancel').focus();
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotFoundError');
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -71,7 +105,7 @@ export async function enterReceive() {
   } catch (e) {
     if (run !== me) return;
     if (e.name === 'NotAllowedError') broken('The camera is blocked', 'Allow the camera for this site in your browser’s settings, then try again.');
-    else if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') { camera = null; broken('No camera found', 'Connect one, or open this page on a phone.'); }
+    else if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') { camera = null; broken('No camera found', scan ? 'Connect one, or choose Passphrase instead.' : 'Connect one, or open this page on a phone.'); }
     else if (e.name === 'NotReadableError') broken('The camera is busy', 'Close other apps that use it, then try again.');
     else broken('The camera did not start', e.message);
   }
@@ -91,8 +125,8 @@ function switchCamera() {
   const kept = run.builder;
   const { have, startedAt, session, meta } = run;
   run.builder = null;
-  leaveReceive();
-  enterReceive();
+  close();
+  look();
   if (kept) {
     run.builder = kept;
     kept.onmessage = onBuilt(run);
@@ -100,7 +134,7 @@ function switchCamera() {
   }
 }
 
-export function leaveReceive() {
+function close() {
   if (!run) return;
   clearInterval(run.tick);
   run.stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
@@ -114,13 +148,23 @@ export function leaveReceive() {
 
 // ---- Reading ----------------------------------------------------------------------
 
+const spawn = (f) => new Worker(new URL(f, import.meta.url), { type: 'module' });
+
+function startBuilder(me) {
+  me.builder = spawn('./build-worker.js');
+  me.builder.onmessage = onBuilt(me);
+  me.builder.onerror = () => { if (run) broken('Rebuilding failed', 'Try again to start over.'); };
+}
+
+/** A code where a transfer was wanted, or the reverse. Forget it and look on. */
+function startOver(me) {
+  me.builder.terminate();
+  Object.assign(me, { session: undefined, meta: null, have: 0, need: 0, rates: [], wrongAt: performance.now() });
+  startBuilder(me);
+}
+
 function startWorkers(me) {
-  const spawn = (f) => new Worker(new URL(f, import.meta.url), { type: 'module' });
-  if (!me.builder) {
-    me.builder = spawn('./build-worker.js');
-    me.builder.onmessage = onBuilt(me);
-    me.builder.onerror = () => { if (run) broken('Rebuilding failed', 'Try again to start over.'); };
-  }
+  if (!me.builder) startBuilder(me);
   const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2));
   for (let i = 0; i < n; i++) {
     const w = spawn('./rx-worker.js');
@@ -224,6 +268,7 @@ const onBuilt = (me) => ({ data: s }) => {
     Object.assign(me, { session: s.session, meta: null, rates: [], startedAt: now });
   }
   if (s.meta && !me.meta) me.meta = readMeta(s.meta);
+  if (me.meta && me.meta.code !== !!scan) return startOver(me);
   me.have = s.have;
   me.rates.push([now, s.have]);
   while (me.rates.length > 2 && now - me.rates[0][0] > 2500) me.rates.shift();
@@ -261,12 +306,16 @@ function say(title, note) {
 function advise(me) {
   const now = performance.now();
   const m = me.meta;
-  const what = !m ? '' : m.locked ? `Locked transfer, ${size(me.bytes)}`
-    : `${safeName(m.label)}${m.count > 1 ? ` and ${m.count - 1} more` : ''}, ${size(m.size)}`;
+  if (now - me.wrongAt < 3000) {
+    return scan ? say('That is a transfer, not a code', 'On the other device, choose Receive. Then scan the code it shows.')
+      : say('That is a connect code', 'The other device is waiting to receive too. Choose Send on one of them.');
+  }
+  const what = !m || scan ? '' : `Encrypted transfer, ${size(me.bytes)}`;
   const lost = now - me.seenAt;
   if (lost > 700) {
     if (me.need && me.have / me.need > 0.02) return say(what, 'Pattern lost. Point at it again to carry on.');
-    return say(what || 'Looking for the pattern', 'Fill the view with it and keep all four corners in sight.');
+    return scan ? say('Looking for the connect code', 'On the other device, choose Receive. Point this camera at the code it shows.')
+      : say(what || 'Looking for the pattern', 'Fill the view with it and keep all four corners in sight.');
   }
   const video = $('view');
   let note = 'Reading clearly.';
@@ -275,7 +324,7 @@ function advise(me) {
   } else if (me.clear < 0.6) {
     if (me.cell < 3.6 && me.wide !== video.videoWidth > video.videoHeight) note = 'Turn this device sideways to fill the view.';
     else if (me.cell < 3.6) note = 'Move closer.';
-    else note = 'Hold steady, or ask the sender to slow down.';
+    else note = scan ? 'Hold steady.' : 'Hold steady, or ask the sender to slow down.';
   } else if (me.clear > 0.97 && me.cell > 4.4 && me.need && (me.need - me.have) * SYMBOL > 2e6) {
     note = 'Reading clearly. The sender can go faster.';
   }
@@ -290,7 +339,17 @@ async function finish(me, data) {
   say('Checking', '');
   const ok = await matchesDigest(data, meta);
   if (run !== me) return;
+  if (scan) {
+    const x = ok ? await readCode(data) : null;
+    if (run !== me) return;
+    if (!x) return startOver(me);
+    const found = scan;
+    leaveReceive();
+    navigator.vibrate?.(60);
+    return found(x);
+  }
   leaveReceive();
+  $('join').hidden = true;
   navigator.vibrate?.(60);
   $('done').hidden = false;
   $('done-fault').hidden = $('redo').hidden = ok;
@@ -302,32 +361,44 @@ async function finish(me, data) {
   }
   got = { data, meta, took, files: [], saved: false };
   $('took').textContent = `${took < 10 ? `${took.toFixed(1)} s` : time(took)} for ${size(data.length)}, ${size(Math.round(data.length / Math.max(took, 0.001)))} a second.`;
-  if (meta.locked) {
+  if (meta.sealed) {
+    $('done-title').textContent = 'Opening';
+    await open({ key: await myKey() });
+  } else if (meta.locked) {
     $('done-title').textContent = 'Locked transfer';
     $('unlock').hidden = false;
     $('key').value = '';
     $('key-fault').hidden = true;
     $('key').focus();
   } else {
-    await open();
+    refuse('This was not encrypted', 'The sender is running an old version. Reload the page there, then send again.');
   }
+}
+
+function refuse(title, why) {
+  got = null;
+  $('done-title').textContent = title;
+  $('done-fault').textContent = why;
+  $('done-fault').hidden = $('redo').hidden = false;
+  $('unlock').hidden = true;
 }
 
 async function unlock() {
   $('open').disabled = true;
   $('open').textContent = 'Unlocking';
   $('key-fault').hidden = true;
-  await open($('key').value);
+  await open({ phrase: $('key').value });
   $('open').disabled = false;
   $('open').textContent = 'Unlock';
 }
 
-async function open(phrase) {
+async function open(how) {
   const me = got;
   try {
-    const files = await unpack(me.data, me.meta, phrase);
+    const { files, check } = await unpack(me.data, me.meta, how);
     if (got !== me) return;
     me.files = files;
+    me.check = check;
     me.data = null;
   } catch (e) {
     if (got !== me) return;
@@ -335,11 +406,10 @@ async function open(phrase) {
       $('key-fault').textContent = 'That passphrase does not open this transfer. Check it with the sender.';
       $('key-fault').hidden = false;
       $('key').select();
+    } else if (e instanceof WrongDevice) {
+      refuse('Meant for another device', 'It was encrypted to a different device, or to this page before it was reloaded. Let the sender scan the code on this device, then send again.');
     } else {
-      $('done-title').textContent = 'The files could not be opened';
-      $('done-fault').textContent = e.message;
-      $('done-fault').hidden = false;
-      $('unlock').hidden = true;
+      refuse('The files could not be opened', e.message);
     }
     return;
   }
@@ -350,7 +420,8 @@ async function open(phrase) {
   $('got-count').textContent = plural(me.files.length, 'file');
   $('got-size').textContent = size(me.files.reduce((n, f) => n + f.size, 0));
   $('save-all').textContent = me.files.length > 1 ? 'Save all as zip' : 'Save';
-  $('proof').textContent = `Matches the sender’s SHA-256, ${digestHex(me.meta).slice(0, 16)}…${me.meta.locked ? ' Unlocked with your passphrase.' : ''}`;
+  $('secure').textContent = me.check ? `Encrypted to this device. Check number ${me.check}. The sender’s screen should show the same.` : 'Unlocked with your passphrase.';
+  $('proof').textContent = `Matches the sender’s SHA-256, ${digestHex(me.meta).slice(0, 16)}…`;
   $('share').hidden = !(navigator.canShare?.({ files: me.files }));
 }
 

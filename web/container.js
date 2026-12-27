@@ -1,10 +1,14 @@
-// Turns files into one transfer and back: header, optional gzip, optional
-// AES-256-GCM, SHA-256. Uses only what the browser provides.
+// Turns files into one transfer and back: header, optional gzip, AES-256-GCM,
+// SHA-256. Uses only what the browser provides.
+import { KEY_SIZE, seal, unseal, writeCode } from './connect.js';
 
 export const META_SIZE = 166;
 const GZIP = 1;
-const LOCKED = 2;
+const LOCKED = 2; // with a passphrase
+const SEALED = 4; // to one device
+const CODE = 8; // not a transfer but a connect code
 const KDF_ROUNDS = 600_000;
+const FROM = 66; // where the sender's public key sits
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -29,19 +33,8 @@ async function shrinks(blob) {
   return out.byteLength < sample.size * 0.95;
 }
 
-/** A name that fits in `max` bytes without splitting a character. */
-function clip(name, max) {
-  let out = '';
-  let n = 0;
-  for (const ch of name) {
-    n += enc.encode(ch).length;
-    if (n > max - 3) return out + '…';
-    out += ch;
-  }
-  return out;
-}
-
-export async function pack(files, phrase) {
+/** `how` is { to: public key } or { phrase }. `check` is for the first only. */
+export async function pack(files, how) {
   const list = files.map((f) => ({ n: f.name, s: f.size, t: f.type, m: f.lastModified }));
   const head = enc.encode(JSON.stringify(list));
   const lead = new DataView(new ArrayBuffer(4));
@@ -58,24 +51,32 @@ export async function pack(files, phrase) {
   } else {
     body = await plain.arrayBuffer();
   }
-  if (phrase) flags |= LOCKED;
+  flags |= how.to ? SEALED : LOCKED;
   meta[0] = flags;
   // Bytes 1-32 hold the digest, written last.
   crypto.getRandomValues(meta.subarray(33, 61)); // salt 16, nonce 12
   view.setUint8(61, Math.floor(plain.size / 2 ** 32));
   view.setUint32(62, plain.size >>> 0);
-  if (phrase) {
-    const key = await deriveKey(phrase, meta.slice(33, 49), 'encrypt');
+  let check = '';
+  if (how.to) {
+    const sealed = await seal(body, how.to, bound(meta));
+    meta.set(sealed.from, FROM);
+    ({ body, check } = sealed);
+  } else {
+    const key = await deriveKey(how.phrase, meta.slice(33, 49), 'encrypt');
     body = await crypto.subtle.encrypt(
       { name: 'AES-GCM', iv: meta.slice(49, 61), additionalData: bound(meta) }, key, body);
-  } else {
-    // Names are shown while receiving, so they stay out of a locked transfer.
-    view.setUint16(66, Math.min(files.length, 65535));
-    const label = enc.encode(clip(files[0].name, META_SIZE - 69));
-    meta[68] = label.length;
-    meta.set(label, 69);
   }
   const data = new Uint8Array(body);
+  meta.set(await sha256(data), 1);
+  return { data, meta, check };
+}
+
+/** This device's connect code as a tiny transfer. */
+export async function packCode(key) {
+  const data = writeCode(key);
+  const meta = new Uint8Array(META_SIZE);
+  meta[0] = CODE;
   meta.set(await sha256(data), 1);
   return { data, meta };
 }
@@ -93,10 +94,10 @@ export function readMeta(meta) {
   return {
     raw: meta.slice(),
     locked: (meta[0] & LOCKED) !== 0,
+    sealed: (meta[0] & SEALED) !== 0,
+    code: (meta[0] & CODE) !== 0,
     gzip: (meta[0] & GZIP) !== 0,
     size: view.getUint8(61) * 2 ** 32 + view.getUint32(62),
-    count: view.getUint16(66),
-    label: dec.decode(meta.subarray(69, 69 + meta[68])),
   };
 }
 
@@ -129,10 +130,14 @@ async function readBounded(stream, size) {
   return out;
 }
 
-export async function unpack(data, meta, phrase) {
+/** `how` is { key: this device's key } or { phrase }. */
+export async function unpack(data, meta, how) {
   let body = data;
-  if (meta.locked) {
-    const key = await deriveKey(phrase, meta.raw.slice(33, 49), 'decrypt');
+  let check = '';
+  if (meta.sealed) {
+    ({ bytes: body, check } = await unseal(data, how.key, meta.raw.slice(FROM, FROM + KEY_SIZE), bound(meta.raw)));
+  } else {
+    const key = await deriveKey(how.phrase, meta.raw.slice(33, 49), 'decrypt');
     try {
       body = new Uint8Array(await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: meta.raw.slice(49, 61), additionalData: bound(meta.raw) }, key, data));
@@ -148,7 +153,7 @@ export async function unpack(data, meta, phrase) {
   const list = JSON.parse(dec.decode(body.subarray(4, 4 + n)));
   let at = 4 + n;
   const used = new Set();
-  return list.map((f) => {
+  const files = list.map((f) => {
     const size = Number(f.s);
     if (!Number.isSafeInteger(size) || size < 0 || at + size > body.length) {
       throw new Error('The file list does not match the data.');
@@ -160,6 +165,7 @@ export async function unpack(data, meta, phrase) {
       lastModified: Number.isFinite(f.m) ? f.m : Date.now(),
     });
   });
+  return { files, check };
 }
 
 /** Names come from another device: no paths, control or direction characters. */

@@ -26,6 +26,7 @@ jobs:
       - run: cargo test --release
       - run: ./build.sh
       - run: node tests/large.mjs 10
+      - run: node tests/connect.mjs
       - run: node tests/buzz.mjs 3
       - run: node tests/tone.mjs 3
       - run: node tests/glow.mjs 1
