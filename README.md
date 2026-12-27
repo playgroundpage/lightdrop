@@ -72,6 +72,21 @@ pressed against it picks the buzz up through its microphone. It carries about on
 byte a second, so a passphrase takes about a minute with its encryption. iPhones do
 not let web pages vibrate, so they can only receive.
 
+## Offline
+
+Open the page once with a connection. When the corner says **Ready offline**, the
+whole app is saved on that device: it opens from there and transfers without
+internet, in any mode. Do this on both devices before you need it.
+
+- The saved copy always opens first, so a weak or blocked connection cannot hold it
+  up. With a connection, a newer version is fetched in the background, checked as a
+  whole, and used the next time the app opens.
+- Both devices should run the same version. It is under **Details**.
+- Install it to keep it: **Install app** in Chrome or Edge. On an iPhone use Share,
+  then Add to Home Screen, and open it there once while online. Safari may otherwise
+  clear it after a week unused.
+- Private windows usually keep nothing.
+
 ## Speed
 
 Rates on a 16:10 screen. "Shown" is what the pattern carries. "Received" is what
@@ -91,8 +106,7 @@ use a cable or a network. One transfer holds up to 350 MB.
 ## Security
 
 - **No network.** The page's content security policy only allows requests to its
-  own address, for its own files. Your files are never part of a request. After
-  the first visit it works in airplane mode.
+  own address, for its own files. Your files are never part of a request.
 - **Always encrypted.** There is no way to send without connecting or choosing a
   passphrase.
 - **Connecting.** The receiving page makes an ECDH key pair on P-256 and shows the
@@ -184,6 +198,7 @@ node tests/e2e.mjs --stranger     # filmed by a device that was not scanned
 node tests/note-e2e.mjs --link light
 node tests/note-e2e.mjs --link sound      # sound through the real pages
 node tests/note-e2e.mjs --link vibration
+node tests/offline.mjs            # saved copy, dead network, updates
 python3 -m http.server -d web     # cameras need https or localhost
 ```
 

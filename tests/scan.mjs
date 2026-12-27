@@ -2,6 +2,7 @@
 // the simulated camera, for another browser to use as its webcam.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import path from 'node:path';
 
 const sim = path.resolve(import.meta.dirname, '../target/release/lightdrop-sim');
@@ -52,3 +53,30 @@ export async function filmCode(page, file, camera) {
   await page.waitForFunction(() => window.rec.length > 8, null, { timeout: 20000 });
   await film(page, file, camera);
 }
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+
+/** Copies the site and stamps it, as publishing does. */
+export function publish(to) {
+  const root = path.resolve(import.meta.dirname, '..');
+  fs.cpSync(path.join(root, 'web'), to, { recursive: true });
+  return execFileSync('node', [path.join(root, 'tools/stamp.mjs'), to]).toString().trim();
+}
+
+/** Serves a folder. Set `dead` and it takes requests but never answers, the worst
+    sort of bad connection; `asked` lists what it was asked for meanwhile. */
+export function serve(root) {
+  const me = { root, dead: false, asked: [] };
+  me.server = createServer((q, r) => {
+    const name = q.url.split('?')[0];
+    if (me.dead) return me.asked.push(name);
+    const f = path.join(me.root, name.replace(/\/$/, '/index.html'));
+    if (!fs.existsSync(f)) return r.writeHead(404).end();
+    r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }).end(fs.readFileSync(f));
+  }).listen(0);
+  me.url = `http://localhost:${me.server.address().port}/`;
+  me.stop = () => { me.server.closeAllConnections(); me.server.close(); };
+  return me;
+}
+
+export const ready = (page) => page.waitForFunction(() => document.querySelector('#saved').textContent === 'Ready offline', null, { timeout: 30000 });

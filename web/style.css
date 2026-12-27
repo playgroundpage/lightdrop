@@ -99,6 +99,7 @@ small { display: block; font-size: var(--small); line-height: 18px; color: var(-
 .mark { fill: var(--btn); }
 .mark-ink { fill: var(--btn-ink); }
 .crumb { color: var(--soft); }
+#saved { margin-left: auto; white-space: nowrap; }
 .crumb:not(:empty)::before { content: '/'; margin-right: 8px; opacity: .5; }
 
 .page {
@@ -143,6 +144,7 @@ small { display: block; font-size: var(--small); line-height: 18px; color: var(-
 .more summary:hover, .more[open] summary { color: var(--ink); }
 .more[open] summary svg { transform: rotate(90deg); }
 .more .facts { margin-top: 12px; }
+#install { margin-top: 16px; }
 
 /* Controls */
 .btn {

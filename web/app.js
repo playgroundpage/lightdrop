@@ -46,6 +46,8 @@ const modes = {
   },
 };
 
+let used = false; // true once this page has been past the home screen
+
 function route() {
   const at = location.hash.slice(1);
   const name = Object.hasOwn(routes, at) ? at : '';
@@ -58,6 +60,7 @@ function route() {
   $('crumb').textContent = crumb ?? '';
   document.title = crumb ? `${crumb} – Lightdrop` : 'Lightdrop: send files by light';
   if (page === 'home') home(name || 'camera');
+  else used = true;
   if (page === 'send') enterSend();
   if (page === 'join') enterReceive();
   if (page === 'out') enterNoteSend(link);
@@ -102,11 +105,47 @@ if (missing) {
   route();
 }
 
-const offline = (text) => document.querySelectorAll('.offline').forEach((e) => { e.textContent = text; });
-if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(
-    () => { offline('Saved on this device. Works in airplane mode.'); },
-    () => { offline('This browser did not save a copy, so opening the page needs a connection.'); });
-} else {
-  offline('This browser cannot save a copy, so opening the page needs a connection.');
+// ---- Offline ---------------------------------------------------------------------
+
+function offline(short, long) {
+  $('saved').textContent = short;
+  document.querySelectorAll('.offline').forEach((e) => { e.textContent = long; });
 }
+
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+async function keepCopy() {
+  const { serviceWorker: sw } = navigator;
+  const had = !!sw.controller;
+  const reg = await sw.register('sw.js').catch((e) => { if (!had) throw e; return sw.getRegistration(); });
+  // A newer version takes over only on a page that has just opened: reloading
+  // would lose a connection or a transfer.
+  const update = () => { if (had && !used) reg.waiting?.postMessage('take over'); };
+  reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', update));
+  sw.addEventListener('controllerchange', () => { if (had && !used) location.reload(); });
+  update();
+  await sw.ready;
+  // The oldest copy is the one in use. A newer one may be waiting.
+  const version = (await caches.keys()).filter((n) => n.startsWith('lightdrop-')).map((n) => n.slice(10))[0];
+  if (!version || !await caches.match('./')) throw new Error('not saved');
+  if (installed) navigator.storage?.persist?.().catch(() => {});
+  offline('Ready offline', `Saved on this device, version ${version}. Opens and transfers without internet.${
+    apple && !installed ? ' Safari may clear it after a week unused. To keep it, tap Share, then Add to Home Screen, and open it there once while online.' : ''}`);
+}
+
+const unsaved = () => offline('Needs internet', 'This browser did not save a copy, so opening the page needs a connection. Transfers do not. A private window is a common cause.');
+if ('serviceWorker' in navigator && window.isSecureContext) keepCopy().catch(unsaved);
+else unsaved();
+
+let install = null;
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  install = e;
+  $('install').hidden = false;
+});
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+$('install').onclick = () => {
+  $('install').hidden = true;
+  install?.prompt();
+};

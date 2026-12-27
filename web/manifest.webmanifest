@@ -1,7 +1,7 @@
 {
   "name": "Lightdrop",
   "short_name": "Lightdrop",
-  "description": "Send files from a screen to a camera. No server, no upload.",
+  "description": "Send files and notes by camera, light, sound or vibration. Encrypted, with no server. Works offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

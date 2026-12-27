@@ -94,7 +94,7 @@ export function initSend() {
   const url = new URL('.', location.href);
   if (url.href === QR_URL) {
     other.hidden = false;
-    $('other-url').textContent = url.host + url.pathname.replace(/\/$/, '');
+    $('other-url').textContent = url.host + url.pathname;
   }
 }
 

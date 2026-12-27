@@ -30,6 +30,7 @@ jobs:
       - run: node tests/buzz.mjs 3
       - run: node tests/tone.mjs 3
       - run: node tests/glow.mjs 1
+      - run: node tools/stamp.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web

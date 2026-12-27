@@ -25,6 +25,7 @@
     <span>Lightdrop</span>
   </a>
   <span class="crumb" id="crumb"></span>
+  <span class="soft" id="saved" role="status">Saving for offline</span>
 </header>
 
 <noscript><p class="page">Lightdrop needs JavaScript. All of it runs on this device.</p></noscript>
@@ -61,7 +62,7 @@
       <div><dt>Check</dt><dd>SHA-256 of the whole transfer, before anything can be saved.</dd></div>
       <div><dt>Security</dt><dd>The receiver shows a code and the sender scans it. Everything is then encrypted to that one device, so filming the screens gives nothing away. Or use a passphrase.</dd></div>
       <div><dt>Speed</dt><dd>About 200 KB a second at the usual setting: 1 MB in 5 seconds, 10 MB in 50. Best below 50 MB.</dd></div>
-      <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
+      <div><dt>Offline</dt><dd class="offline">Saving a copy on this device.</dd></div>
     </dl>
     <dl class="facts" id="facts-light" hidden>
       <div><dt>Path</dt><dd>A glowing screen or flashlight to a camera. No server, account or upload.</dd></div>
@@ -70,7 +71,7 @@
       <div><dt>Sender</dt><dd>Any screen. The flashlight needs a phone whose browser lets pages switch it, such as Chrome on Android.</dd></div>
       <div><dt>Flashing</dt><dd>The screen changes colour at a steady brightness, within the W3C limits for flashing. The flashlight blinks, up to four times a second.</dd></div>
       <div><dt>Security</dt><dd>The receiver shows a code and the sender scans it. Everything is then encrypted to that one device, so filming the light gives nothing away. Or use a passphrase.</dd></div>
-      <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
+      <div><dt>Offline</dt><dd class="offline">Saving a copy on this device.</dd></div>
     </dl>
     <dl class="facts" id="facts-sound" hidden>
       <div><dt>Path</dt><dd>Speaker to microphone, through the air. No server, account or upload.</dd></div>
@@ -80,7 +81,7 @@
       <div><dt>Speed</dt><dd>Music: 1.5 bytes a second for Far, 37 for Room, 320 for Near. Silent: 3, 14 and 187.</dd></div>
       <div><dt>Devices</dt><dd>Any phone or laptop with a speaker to send, and a microphone to receive.</dd></div>
       <div><dt>Security</dt><dd>The receiver shows a code and the sender scans it. Everything is then encrypted to that one device, so recording the sound gives nothing away. Or use a passphrase.</dd></div>
-      <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
+      <div><dt>Offline</dt><dd class="offline">Saving a copy on this device.</dd></div>
     </dl>
     <dl class="facts" id="facts-vibration" hidden>
       <div><dt>Path</dt><dd>Motor to microphone, with the two devices touching. No server, account or upload.</dd></div>
@@ -89,9 +90,10 @@
       <div><dt>Sender</dt><dd>An Android phone in Chrome. iPhones do not let web pages vibrate.</dd></div>
       <div><dt>Receiver</dt><dd>Any phone or laptop with a microphone.</dd></div>
       <div><dt>Security</dt><dd>The receiver shows a code and the sender scans it. Everything is then encrypted to that one device, so recording the buzz gives nothing away. Or use a passphrase.</dd></div>
-      <div><dt>Offline</dt><dd class="offline">Getting ready to work without a connection.</dd></div>
+      <div><dt>Offline</dt><dd class="offline">Saving a copy on this device.</dd></div>
     </dl>
   </details>
+  <button class="btn" id="install" hidden>Install app</button>
 </section>
 
 <!-- Send: set-up -->

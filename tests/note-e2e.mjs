@@ -5,8 +5,7 @@
 //
 // node tests/note-e2e.mjs [--link light|sound|vibration] [--scene desk] [--room room] [--motor modern]
 //                         [--rate 0|1|2] [--text "..."] [--file] [--lock] [--silent]
-//                         [--spare seconds] [--site url] [--shots dir]
-import { createServer } from 'node:http';
+//                         [--spare seconds] [--site url] [--offline] [--shots dir]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,24 +13,20 @@ import { createRequire } from 'node:module';
 import { MOTORS, hear } from './motor.mjs';
 import { H, SCENES, W, film } from './camera.mjs';
 import { LOUD, ROOMS, play } from './room.mjs';
-import { filmCode, media, record } from './scan.mjs';
+import { filmCode, media, publish, ready, record, serve } from './scan.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; };
-const root = path.resolve(import.meta.dirname, '../web');
 const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'lightdrop-'));
 const shots = arg('shots', '');
 const link = arg('link', 'sound');
 const locked = process.argv.includes('--lock');
 const silent = process.argv.includes('--silent');
 const spare = +arg('spare', 14);
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
-const server = createServer((q, r) => {
-  const f = path.join(root, q.url.split('?')[0].replace(/\/$/, '/index.html'));
-  if (!fs.existsSync(f)) return r.writeHead(404).end();
-  r.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }).end(fs.readFileSync(f));
-}).listen(0);
-const site = arg('site', `http://localhost:${server.address().port}/`);
+const offline = process.argv.includes('--offline');
+if (offline && !arg('site', '')) publish(`${dir}/web`);
+const host = serve(offline ? `${dir}/web` : path.resolve(import.meta.dirname, '../web'));
+const site = arg('site', host.url);
 const watch = (page, who) => {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(`${who} ${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => console.log(`${who} threw: ${e.message}`));
@@ -47,13 +42,21 @@ const theirs = await chromium.launch({ args: media(link === 'light' ? lightFile 
 const receiver = await theirs.newPage({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
 watch(receiver, 'receiver');
 await receiver.addInitScript(record);
+fs.writeFileSync(`${dir}/code.y4m`, '');
+const browser = await chromium.launch({ args: media(locked ? '' : `${dir}/code.y4m`) });
+let page = await browser.newPage({ ...devices['Pixel 7'] });
+watch(page, 'sender');
+if (offline) {
+  // Both have opened the page once. From here on there is no connection.
+  for (const p of [receiver, page]) { await p.goto(site); await ready(p); }
+  host.dead = true;
+  if (arg('site', '')) for (const p of [receiver, page]) await p.context().setOffline(true);
+  for (const p of [receiver, page]) await p.goto('about:blank');
+}
 await receiver.goto(`${site}#${link}-receive`);
 if (!locked) await filmCode(receiver, `${dir}/code.y4m`);
 if (shots) await receiver.screenshot({ path: `${shots}/${link}-join.png`, fullPage: true });
 
-const browser = await chromium.launch({ args: media(locked ? '' : `${dir}/code.y4m`) });
-let page = await browser.newPage({ ...devices['Pixel 7'] });
-watch(page, 'sender');
 await page.addInitScript(() => {
   window.calls = [];
   navigator.vibrate = (ms) => { window.calls.push([performance.now(), ms]); return true; };
@@ -200,6 +203,7 @@ try {
   if (shots) await page.screenshot({ path: `${shots}/${link}-fail.png` });
 }
 await theirs.close();
-server.close();
+host.stop();
 fs.rmSync(dir, { recursive: true });
+if (offline) console.log('asked of the network:', host.asked.filter((f) => f !== '/sw.js').join(' ') || 'nothing');
 process.exit(ok ? 0 : 1);
